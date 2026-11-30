@@ -7,7 +7,7 @@ GasCatet adalah aplikasi web untuk mencatat aktivitas operasional harian dan wak
 - Login dan pendaftaran akun menggunakan Supabase Auth.
 - Dashboard aktivitas hari ini dengan timer yang menghitung durasi dari sesi kerja.
 - Mulai cepat dari preset aktivitas, serta jeda, lanjutkan, ganti, dan selesaikan aktivitas.
-- Riwayat aktivitas dan sesi waktu, termasuk pencatatan manual serta pengeditan catatan dan kendala.
+- Riwayat aktivitas dan sesi waktu, termasuk pencatatan manual, pengeditan catatan/kendala, serta penghapusan aktivitas dengan konfirmasi.
 - Rekap durasi aktivitas berdasarkan periode dan kategori.
 - Salin ringkasan aktivitas untuk WhatsApp dan unduh laporan CSV.
 - Pengaturan profil dan pengelolaan preset aktivitas.

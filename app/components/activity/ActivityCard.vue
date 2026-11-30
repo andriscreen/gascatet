@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, ChevronDown, Clock3, MapPin, Pencil, RotateCcw } from '@lucide/vue'
+import { Check, ChevronDown, Clock3, MapPin, Pencil, RotateCcw, Trash2 } from '@lucide/vue'
 import ActivityNotesDialog from '~/components/activity/ActivityNotesDialog.vue'
 import SessionEditDialog from '~/components/activity/SessionEditDialog.vue'
 import { formatSessionRange, formatShortDuration } from '~/utils/activity'
@@ -10,9 +10,10 @@ const props = defineProps<{
   elapsedSeconds: number
   busy?: boolean
   editable?: boolean
+  deletable?: boolean
 }>()
 
-const emit = defineEmits<{ resume: []; updated: [] }>()
+const emit = defineEmits<{ resume: []; updated: []; delete: [activity: ActivityWithSessions] }>()
 const notesDialogOpen = ref(false)
 const sessions = computed(() =>
   [...props.activity.activity_sessions].sort((a, b) =>
@@ -112,6 +113,17 @@ function sessionDuration(startedAt: string, endedAt: string | null, seconds: num
         >
           <Pencil class="size-3.5" />
           Edit catatan
+        </Button>
+
+        <Button
+          v-if="props.deletable"
+          size="sm"
+          variant="outline"
+          class="h-9 shrink-0 rounded-full border-red-200 px-3 text-red-600 hover:bg-red-50 hover:text-red-700"
+          @click="emit('delete', activity)"
+        >
+          <Trash2 class="size-3.5" />
+          Hapus
         </Button>
 
         <Button

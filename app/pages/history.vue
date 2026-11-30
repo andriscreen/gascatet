@@ -2,9 +2,10 @@
 import { CalendarDays, Clock3, Plus, Search, SlidersHorizontal } from '@lucide/vue'
 import ActivityCard from '~/components/activity/ActivityCard.vue'
 import SessionEditDialog from '~/components/activity/SessionEditDialog.vue'
-import type { ActivityCategory, ActivityStatus } from '~/types/database'
+import type { ActivityCategory, ActivityStatus, ActivityWithSessions, Database } from '~/types/database'
 import { activityCategories, formatDate } from '~/utils/activity'
 
+const supabase = useSupabaseClient<Database>()
 const {
   activities,
   errorMessage,
@@ -20,8 +21,20 @@ const search = ref('')
 const selectedCategory = ref<ActivityCategory | 'Semua'>('Semua')
 const selectedStatus = ref<ActivityStatus | 'Semua'>('Semua')
 const manualDialogOpen = ref(false)
+const activityToDelete = ref<ActivityWithSessions | null>(null)
+const deletePending = ref(false)
+const deleteErrorMessage = ref('')
 const categoryOptions: Array<ActivityCategory | 'Semua'> = ['Semua', ...activityCategories]
 const invalidDateRange = computed(() => selectedEndDate.value < selectedDate.value)
+const deleteDialogOpen = computed({
+  get: () => activityToDelete.value !== null,
+  set: (open) => {
+    if (!open && !deletePending.value) {
+      activityToDelete.value = null
+      deleteErrorMessage.value = ''
+    }
+  }
+})
 
 const filteredActivities = computed(() =>
   activities.value
@@ -40,6 +53,40 @@ const filteredActivities = computed(() =>
 
 function onManualSaved() {
   void refresh()
+}
+
+function requestDelete(activity: ActivityWithSessions) {
+  if (deletePending.value) return
+  deleteErrorMessage.value = ''
+  activityToDelete.value = activity
+}
+
+async function confirmDelete() {
+  const activity = activityToDelete.value
+  if (!activity || deletePending.value) return
+
+  deletePending.value = true
+  deleteErrorMessage.value = ''
+
+  try {
+    const { error } = await supabase.rpc('delete_activity', {
+      p_activity_id: activity.id
+    })
+
+    if (error) {
+      console.error('[history] Failed to delete activity', error)
+      deleteErrorMessage.value = 'Aktivitas belum berhasil dihapus. Coba lagi.'
+      return
+    }
+
+    activityToDelete.value = null
+    void refresh()
+  } catch (error) {
+    console.error('[history] Unexpected activity deletion error', error)
+    deleteErrorMessage.value = 'Koneksi terputus. Aktivitas belum berhasil dihapus.'
+  } finally {
+    deletePending.value = false
+  }
 }
 
 function chooseCategory(category: ActivityCategory | 'Semua') {
@@ -147,10 +194,47 @@ function chooseCategory(category: ActivityCategory | 'Semua') {
         :activity="activity"
         :elapsed-seconds="getElapsedSeconds(activity)"
         :editable="true"
+        :deletable="true"
         @updated="onManualSaved"
+        @delete="requestDelete"
       />
     </div>
 
     <SessionEditDialog v-model:open="manualDialogOpen" mode="manual" @saved="onManualSaved" />
+
+    <Dialog v-model:open="deleteDialogOpen">
+      <DialogContent class="rounded-3xl sm:max-w-md" :show-close-button="!deletePending">
+        <DialogHeader>
+          <DialogTitle class="text-[#223A5E]">Hapus aktivitas?</DialogTitle>
+          <DialogDescription>
+            Aktivitas <span class="font-semibold">{{ activityToDelete?.title }}</span> beserta seluruh sesi waktunya akan dihapus permanen. Preset tersimpan tetap aman.
+          </DialogDescription>
+        </DialogHeader>
+
+        <p v-if="deleteErrorMessage" role="alert" class="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+          {{ deleteErrorMessage }}
+        </p>
+
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            class="rounded-full"
+            :disabled="deletePending"
+            @click="deleteDialogOpen = false"
+          >
+            Batal
+          </Button>
+          <Button
+            type="button"
+            class="rounded-full bg-red-600 text-white hover:bg-red-700"
+            :disabled="deletePending || !activityToDelete"
+            @click="confirmDelete"
+          >
+            {{ deletePending ? 'Menghapus…' : 'Hapus aktivitas' }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

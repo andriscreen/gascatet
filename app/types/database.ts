@@ -170,6 +170,10 @@ export interface Database {
         Args: { p_activity_id: string; p_notes: string; p_blocker_note: string }
         Returns: undefined
       }
+      delete_activity: {
+        Args: { p_activity_id: string }
+        Returns: undefined
+      }
       reorder_activity_preset: {
         Args: { p_preset_id: string; p_direction: 'up' | 'down' }
         Returns: undefined

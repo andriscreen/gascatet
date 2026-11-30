@@ -104,27 +104,29 @@ function sessionDuration(startedAt: string, endedAt: string | null, seconds: num
           </ol>
         </details>
 
-        <Button
-          v-if="props.editable"
-          size="sm"
-          variant="outline"
-          class="h-9 shrink-0 rounded-full border-[#D0E1F2] px-3 text-[#355982]"
-          @click="notesDialogOpen = true"
-        >
-          <Pencil class="size-3.5" />
-          Edit catatan
-        </Button>
+        <div v-if="props.editable || props.deletable" class="flex shrink-0 items-center gap-2">
+          <Button
+            v-if="props.editable"
+            size="sm"
+            variant="outline"
+            class="h-9 shrink-0 whitespace-nowrap rounded-full border-[#D0E1F2] px-3 text-[#355982]"
+            @click="notesDialogOpen = true"
+          >
+            <Pencil class="size-3.5" />
+            Edit catatan
+          </Button>
 
-        <Button
-          v-if="props.deletable"
-          size="sm"
-          variant="outline"
-          class="h-9 shrink-0 rounded-full border-red-200 px-3 text-red-600 hover:bg-red-50 hover:text-red-700"
-          @click="emit('delete', activity)"
-        >
-          <Trash2 class="size-3.5" />
-          Hapus
-        </Button>
+          <Button
+            v-if="props.deletable"
+            size="sm"
+            variant="outline"
+            class="h-9 shrink-0 whitespace-nowrap rounded-full border-red-200 px-3 text-red-600 hover:bg-red-50 hover:text-red-700"
+            @click="emit('delete', activity)"
+          >
+            <Trash2 class="size-3.5" />
+            Hapus
+          </Button>
+        </div>
 
         <Button
           v-if="activity.status === 'on_hold'"

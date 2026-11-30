@@ -1,11 +1,11 @@
 {
     "schema_version": 2,
-    "commit": "e804f012b64223d8d8e2c4dbaf4d3bec9eadc02d",
-    "indexed_at": "2026-11-30T15:51:44Z",
+    "commit": "9dbc4c06bb02ef639f1d585093d45dff54416ee4",
+    "indexed_at": "2026-11-30T15:56:00Z",
     "project": "gascatet",
     "nodes": 473,
     "edges": 710,
     "original_size": 2883584,
-    "compressed_size": 235844,
+    "compressed_size": 235656,
     "compression_level": 9
 }

@@ -24,6 +24,9 @@ export default defineNuxtConfig({
     componentDir: '@/components/ui'
   },
   vite: {
-    plugins: [tailwindcss()]
+    plugins: [tailwindcss()],
+    ssr: {
+      noExternal: ['@lucide/vue']
+    }
   }
 })

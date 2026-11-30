@@ -1,0 +1,380 @@
+import type { RealtimeChannel } from '@supabase/supabase-js'
+import type {
+  ActivityCategory,
+  ActivityPreset,
+  ActivityStatus,
+  ActivityWithSessions,
+  Database,
+  Profile
+} from '~/types/database'
+
+interface ActivityDraft {
+  title: string
+  category: ActivityCategory
+  target_area: string
+  quantity?: number | null
+  unit?: string
+  preset_id?: string | null
+}
+
+function localDateKey(date: Date) {
+  const offset = date.getTimezoneOffset() * 60_000
+  return new Date(date.getTime() - offset).toISOString().slice(0, 10)
+}
+
+function messageFromError(error: unknown) {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    const message = error.message
+    if (typeof message === 'string' && message.length > 0) return message
+  }
+  return 'Terjadi kesalahan yang tidak diketahui.'
+}
+
+export function useActivityTimer() {
+  const supabase = useSupabaseClient<Database>()
+  const user = useSupabaseUser()
+  const userId = computed(() => user.value?.sub ?? null)
+  const activities = useState<ActivityWithSessions[]>('activity-timer-activities', () => [])
+  const presets = useState<ActivityPreset[]>('activity-timer-presets', () => [])
+  const profile = useState<Profile | null>('activity-timer-profile', () => null)
+  const now = useState<number>('activity-timer-now', () => Date.now())
+  const loading = useState('activity-timer-loading', () => false)
+  const busy = useState('activity-timer-busy', () => false)
+  const errorMessage = useState('activity-timer-error', () => '')
+  const today = computed(() => localDateKey(new Date(now.value)))
+
+  const todaysActivities = computed(() =>
+    activities.value.filter((activity) => activity.activity_date === today.value)
+  )
+  const activeActivity = computed(() =>
+    todaysActivities.value.find((activity) => activity.status === 'in_progress') ?? null
+  )
+  const onHoldActivities = computed(() =>
+    todaysActivities.value.filter((activity) => activity.status === 'on_hold')
+  )
+  const completedActivities = computed(() =>
+    todaysActivities.value.filter((activity) => activity.status === 'done')
+  )
+  const totalSecondsToday = computed(() =>
+    todaysActivities.value.reduce((sum, activity) => sum + getElapsedSeconds(activity), 0)
+  )
+
+  function getElapsedSeconds(activity: ActivityWithSessions) {
+    return activity.activity_sessions.reduce((sum, session) => {
+      if (session.ended_at) return sum + session.duration_seconds
+      return sum + Math.max(0, Math.floor((now.value - new Date(session.started_at).getTime()) / 1000))
+    }, 0)
+  }
+
+  function getActiveSession(activity: ActivityWithSessions) {
+    return activity.activity_sessions.find((session) => !session.ended_at) ?? null
+  }
+
+  async function refresh() {
+    const currentUserId = userId.value
+    if (!currentUserId) return false
+
+    loading.value = true
+    errorMessage.value = ''
+
+    try {
+      const [activityResult, presetResult, profileResult] = await Promise.all([
+        supabase
+          .from('activities')
+          .select('*, activity_sessions(*)')
+          .eq('user_id', currentUserId)
+          .order('activity_date', { ascending: false })
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('activity_presets')
+          .select('*')
+          .eq('user_id', currentUserId)
+          .eq('is_active', true)
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', currentUserId)
+          .maybeSingle()
+      ])
+
+      if (activityResult.error) {
+        throw new Error(`Gagal memuat aktivitas: ${activityResult.error.message}`)
+      }
+      if (presetResult.error) {
+        throw new Error(`Gagal memuat preset: ${presetResult.error.message}`)
+      }
+      if (profileResult.error) {
+        throw new Error(`Gagal memuat profil: ${profileResult.error.message}`)
+      }
+
+      activities.value = activityResult.data
+      presets.value = presetResult.data
+      profile.value = profileResult.data
+      return true
+    } catch (error) {
+      errorMessage.value = messageFromError(error)
+      return false
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function runMutation(
+    request: () => PromiseLike<{ error: { message: string } | null }>
+  ) {
+    if (busy.value) return false
+
+    busy.value = true
+    errorMessage.value = ''
+
+    try {
+      const result = await request()
+      if (result.error) throw new Error(result.error.message)
+      return await refresh()
+    } catch (error) {
+      errorMessage.value = messageFromError(error)
+      return false
+    } finally {
+      busy.value = false
+    }
+  }
+
+  function startActivity(draft: ActivityDraft) {
+    if (!userId.value) {
+      errorMessage.value = 'Sesi login tidak ditemukan. Silakan masuk kembali.'
+      return Promise.resolve(false)
+    }
+
+    return runMutation(() => supabase.rpc('start_activity', {
+      p_title: draft.title,
+      p_category: draft.category,
+      p_target_area: draft.target_area,
+      p_quantity: draft.quantity ?? null,
+      p_unit: draft.unit ?? 'paket',
+      p_preset_id: draft.preset_id ?? null,
+      p_activity_date: today.value
+    }))
+  }
+
+  function resumeActivity(activityId: string) {
+    return runMutation(() => supabase.rpc('resume_activity', { p_activity_id: activityId }))
+  }
+
+  function pauseActivity(activityId: string) {
+    return runMutation(() => supabase.rpc('pause_activity', { p_activity_id: activityId }))
+  }
+
+  function completeActivity(activityId: string, quantity?: number | null, unit?: string) {
+    return runMutation(() => supabase.rpc('complete_activity', {
+      p_activity_id: activityId,
+      p_quantity: quantity ?? null,
+      p_unit: unit ?? null
+    }))
+  }
+
+  function addManualActivity(input: {
+    title: string
+    category: ActivityCategory
+    target_area: string
+    started_at: string
+    ended_at: string
+    quantity?: number | null
+    unit?: string
+    notes?: string
+    blocker_note?: string
+  }) {
+    return runMutation(() => supabase.rpc('add_manual_activity', {
+      p_title: input.title,
+      p_category: input.category,
+      p_target_area: input.target_area,
+      p_started_at: input.started_at,
+      p_ended_at: input.ended_at,
+      p_quantity: input.quantity ?? null,
+      p_unit: input.unit ?? 'paket',
+      p_notes: input.notes ?? '',
+      p_blocker_note: input.blocker_note ?? '',
+      p_activity_date: input.started_at.slice(0, 10)
+    }))
+  }
+
+  function updateSessionTime(sessionId: string, startedAt: string, endedAt: string) {
+    return runMutation(() => supabase.rpc('update_activity_session_time', {
+      p_session_id: sessionId,
+      p_started_at: startedAt,
+      p_ended_at: endedAt,
+      p_activity_date: localDateKey(new Date(startedAt))
+    }))
+  }
+
+  async function saveProfile(input: Pick<Profile, 'full_name' | 'role_title' | 'work_area'>) {
+    const currentUserId = userId.value
+    if (!currentUserId || busy.value) return false
+
+    busy.value = true
+    errorMessage.value = ''
+
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .upsert({ id: currentUserId, ...input })
+      if (error) throw error
+      return await refresh()
+    } catch (error) {
+      errorMessage.value = messageFromError(error)
+      return false
+    } finally {
+      busy.value = false
+    }
+  }
+
+  async function createPreset(input: Pick<ActivityPreset, 'title' | 'category' | 'default_area' | 'default_unit' | 'icon'>) {
+    const currentUserId = userId.value
+    if (!currentUserId || busy.value) return false
+
+    busy.value = true
+    errorMessage.value = ''
+
+    try {
+      const { error } = await supabase.from('activity_presets').insert({
+        ...input,
+        user_id: currentUserId,
+        sort_order: Math.max(0, ...presets.value.map((preset) => preset.sort_order)) + 1
+      })
+      if (error) throw error
+      return await refresh()
+    } catch (error) {
+      errorMessage.value = messageFromError(error)
+      return false
+    } finally {
+      busy.value = false
+    }
+  }
+
+  async function updatePreset(
+    presetId: string,
+    input: Pick<ActivityPreset, 'title' | 'category' | 'default_area' | 'default_unit' | 'icon'>
+  ) {
+    if (busy.value) return false
+
+    busy.value = true
+    errorMessage.value = ''
+
+    try {
+      const { error } = await supabase.from('activity_presets').update(input).eq('id', presetId)
+      if (error) throw error
+      return await refresh()
+    } catch (error) {
+      errorMessage.value = messageFromError(error)
+      return false
+    } finally {
+      busy.value = false
+    }
+  }
+
+  function movePreset(presetId: string, direction: 'up' | 'down') {
+    return runMutation(() => supabase.rpc('reorder_activity_preset', {
+      p_preset_id: presetId,
+      p_direction: direction
+    }))
+  }
+
+  async function deletePreset(presetId: string) {
+    if (busy.value) return false
+
+    busy.value = true
+    errorMessage.value = ''
+
+    try {
+      const { error } = await supabase.from('activity_presets').delete().eq('id', presetId)
+      if (error) throw error
+      return await refresh()
+    } catch (error) {
+      errorMessage.value = messageFromError(error)
+      return false
+    } finally {
+      busy.value = false
+    }
+  }
+
+  let channel: RealtimeChannel | undefined
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined
+  let clockTimer: ReturnType<typeof setInterval> | undefined
+
+  onMounted(() => {
+    clockTimer = setInterval(() => {
+      now.value = Date.now()
+    }, 1000)
+
+    void refresh()
+
+    const currentUserId = userId.value
+    if (currentUserId) {
+      channel = supabase
+        .channel(`activity-feed-${currentUserId}`)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'activities',
+          filter: `user_id=eq.${currentUserId}`
+        }, () => {
+          if (refreshTimer) clearTimeout(refreshTimer)
+          refreshTimer = setTimeout(() => void refresh(), 150)
+        })
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'activity_sessions',
+          filter: `user_id=eq.${currentUserId}`
+        }, () => {
+          if (refreshTimer) clearTimeout(refreshTimer)
+          refreshTimer = setTimeout(() => void refresh(), 150)
+        })
+        .subscribe()
+    }
+  })
+
+  onScopeDispose(() => {
+    if (clockTimer) clearInterval(clockTimer)
+    if (refreshTimer) clearTimeout(refreshTimer)
+    if (channel) void supabase.removeChannel(channel)
+  })
+
+  function statusLabel(status: ActivityStatus) {
+    if (status === 'in_progress') return 'Sedang berjalan'
+    if (status === 'on_hold') return 'Tertunda'
+    return 'Selesai'
+  }
+
+  return {
+    activities,
+    presets,
+    profile,
+    now,
+    today,
+    loading,
+    busy,
+    errorMessage,
+    todaysActivities,
+    activeActivity,
+    onHoldActivities,
+    completedActivities,
+    totalSecondsToday,
+    getElapsedSeconds,
+    getActiveSession,
+    refresh,
+    startActivity,
+    resumeActivity,
+    pauseActivity,
+    completeActivity,
+    addManualActivity,
+    updateSessionTime,
+    saveProfile,
+    createPreset,
+    updatePreset,
+    movePreset,
+    deletePreset,
+    statusLabel
+  }
+}

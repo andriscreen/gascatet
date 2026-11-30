@@ -1,0 +1,156 @@
+<script setup lang="ts">
+import { CalendarDays, Clock3, Plus, Search, SlidersHorizontal } from '@lucide/vue'
+import ActivityCard from '~/components/activity/ActivityCard.vue'
+import SessionEditDialog from '~/components/activity/SessionEditDialog.vue'
+import type { ActivityCategory, ActivityStatus } from '~/types/database'
+import { activityCategories, formatDate } from '~/utils/activity'
+
+const {
+  activities,
+  errorMessage,
+  getElapsedSeconds,
+  loading,
+  refresh,
+  today
+} = useActivityTimer()
+
+const selectedDate = ref(today.value)
+const selectedEndDate = ref(today.value)
+const search = ref('')
+const selectedCategory = ref<ActivityCategory | 'Semua'>('Semua')
+const selectedStatus = ref<ActivityStatus | 'Semua'>('Semua')
+const manualDialogOpen = ref(false)
+const categoryOptions: Array<ActivityCategory | 'Semua'> = ['Semua', ...activityCategories]
+const invalidDateRange = computed(() => selectedEndDate.value < selectedDate.value)
+
+const filteredActivities = computed(() =>
+  activities.value
+    .filter((activity) =>
+      !invalidDateRange.value
+      && activity.activity_date >= selectedDate.value
+      && activity.activity_date <= selectedEndDate.value
+    )
+    .filter((activity) => selectedCategory.value === 'Semua' || activity.category === selectedCategory.value)
+    .filter((activity) => selectedStatus.value === 'Semua' || activity.status === selectedStatus.value)
+    .filter((activity) =>
+      `${activity.title} ${activity.target_area} ${activity.category}`.toLowerCase().includes(search.value.toLowerCase())
+    )
+    .sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime())
+)
+
+function onManualSaved() {
+  void refresh()
+}
+
+function chooseCategory(category: ActivityCategory | 'Semua') {
+  selectedCategory.value = category
+}
+</script>
+
+<template>
+  <div class="space-y-6">
+    <header class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div>
+        <p class="text-sm font-medium text-[#4D79A8]">Catatan kerja</p>
+        <h1 class="mt-1 text-2xl font-bold tracking-tight text-[#223A5E] sm:text-3xl">Riwayat aktivitas</h1>
+        <p class="mt-2 text-sm text-[#4D79A8]">Lihat sesi kerja dan rentang waktu yang tercatat.</p>
+      </div>
+      <Button class="h-10 rounded-full bg-[#223A5E] px-4 hover:bg-[#355982]" @click="manualDialogOpen = true">
+        <Plus class="size-4" />
+        Catat manual
+      </Button>
+    </header>
+
+    <p v-if="errorMessage" role="alert" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+      {{ errorMessage }}
+    </p>
+    <p v-if="invalidDateRange" role="alert" class="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
+      Tanggal akhir harus sama atau setelah tanggal awal.
+    </p>
+
+    <Card class="rounded-3xl border-[#D0E1F2] bg-white shadow-sm">
+      <CardContent class="space-y-5 p-4 sm:p-6">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_1.5fr_auto]">
+          <div class="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
+            <div class="relative">
+              <CalendarDays class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6E9ECC]" />
+              <Input v-model="selectedDate" type="date" class="rounded-full pl-10" aria-label="Dari tanggal" />
+            </div>
+            <div class="relative">
+              <CalendarDays class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6E9ECC]" />
+              <Input v-model="selectedEndDate" type="date" class="rounded-full pl-10" aria-label="Sampai tanggal" />
+            </div>
+          </div>
+          <div class="relative">
+            <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6E9ECC]" />
+            <Input v-model="search" class="rounded-full pl-10" placeholder="Cari aktivitas atau area…" />
+          </div>
+          <div class="relative">
+            <SlidersHorizontal class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6E9ECC]" />
+            <select v-model="selectedStatus" class="h-10 w-full rounded-full border border-input bg-white pl-10 pr-4 text-sm text-[#355982]">
+              <option value="Semua">Semua status</option>
+              <option value="in_progress">Sedang berjalan</option>
+              <option value="on_hold">Tertunda</option>
+              <option value="done">Selesai</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          <Button
+            v-for="category in categoryOptions"
+            :key="category"
+            size="sm"
+            :variant="selectedCategory === category ? 'default' : 'outline'"
+            class="shrink-0 rounded-full"
+            :class="selectedCategory === category ? 'bg-[#223A5E] hover:bg-[#355982]' : 'border-[#D0E1F2] text-[#355982]'"
+            @click="chooseCategory(category)"
+          >
+            {{ category }}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+
+    <div class="flex items-center justify-between gap-3">
+      <div>
+        <h2 class="font-semibold text-[#223A5E]">
+          <template v-if="selectedDate === selectedEndDate">
+            {{ formatDate(new Date(`${selectedDate}T12:00:00`)) }}
+          </template>
+          <template v-else>
+            {{ formatDate(new Date(`${selectedDate}T12:00:00`), { day: 'numeric', month: 'short' }) }}
+            –
+            {{ formatDate(new Date(`${selectedEndDate}T12:00:00`)) }}
+          </template>
+        </h2>
+        <p class="mt-1 text-xs text-[#6E9ECC]">{{ filteredActivities.length }} aktivitas ditemukan</p>
+      </div>
+      <span class="hidden items-center gap-1.5 text-xs text-[#6E9ECC] sm:flex">
+        <Clock3 class="size-3.5" />
+        Waktu lokal perangkat
+      </span>
+    </div>
+
+    <div v-if="loading && !activities.length" class="rounded-3xl border border-[#D0E1F2] bg-white py-12 text-center text-sm text-[#6E9ECC]">
+      Memuat riwayat…
+    </div>
+    <div v-else-if="!filteredActivities.length" class="rounded-3xl border border-dashed border-[#9FC0E3] bg-white px-4 py-12 text-center">
+      <Clock3 class="mx-auto size-8 text-[#6E9ECC]" />
+      <p class="mt-3 font-semibold text-[#223A5E]">Belum ada aktivitas pada tanggal ini</p>
+      <p class="mt-1 text-sm text-[#4D79A8]">Ubah filter atau tambahkan catatan manual.</p>
+    </div>
+    <div v-else class="space-y-3">
+      <ActivityCard
+        v-for="activity in filteredActivities"
+        :key="activity.id"
+        :activity="activity"
+        :elapsed-seconds="getElapsedSeconds(activity)"
+        :editable="true"
+        @updated="onManualSaved"
+      />
+    </div>
+
+    <SessionEditDialog v-model:open="manualDialogOpen" mode="manual" @saved="onManualSaved" />
+  </div>
+</template>

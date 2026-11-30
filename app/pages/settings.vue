@@ -1,0 +1,290 @@
+<script setup lang="ts">
+import { ArrowDown, ArrowUp, LogOut, Pencil, Plus, Save, Trash2, UserRound, X } from '@lucide/vue'
+import type { ActivityCategory, ActivityPreset } from '~/types/database'
+import { activityCategories } from '~/utils/activity'
+
+const user = useSupabaseUser()
+const supabase = useSupabaseClient()
+const {
+  busy,
+  createPreset,
+  deletePreset,
+  errorMessage,
+  movePreset,
+  presets,
+  profile,
+  saveProfile,
+  updatePreset
+} = useActivityTimer()
+
+const profileForm = reactive({
+  full_name: '',
+  role_title: 'Production Support',
+  work_area: 'Area Produksi'
+})
+const presetForm = reactive({
+  title: '',
+  category: 'Lainnya' as ActivityCategory,
+  default_area: 'Gudang',
+  default_unit: 'paket',
+  icon: 'Package'
+})
+const successMessage = ref('')
+const pendingPreset = ref(false)
+const editingPresetId = ref<string | null>(null)
+
+watch(profile, (value) => {
+  if (!value) return
+  profileForm.full_name = value.full_name
+  profileForm.role_title = value.role_title
+  profileForm.work_area = value.work_area
+}, { immediate: true })
+
+async function submitProfile() {
+  successMessage.value = ''
+  const saved = await saveProfile(profileForm)
+  if (saved) successMessage.value = 'Profil berhasil diperbarui.'
+}
+
+async function submitPreset() {
+  successMessage.value = ''
+  if (presetForm.title.trim().length < 2) return
+
+  pendingPreset.value = true
+  const input = {
+    title: presetForm.title.trim(),
+    category: presetForm.category,
+    default_area: presetForm.default_area.trim() || 'Gudang',
+    default_unit: presetForm.default_unit.trim() || 'paket',
+    icon: presetForm.icon
+  }
+  const saved = editingPresetId.value
+    ? await updatePreset(editingPresetId.value, input)
+    : await createPreset(input)
+  pendingPreset.value = false
+
+  if (saved) {
+    successMessage.value = editingPresetId.value ? 'Preset berhasil diperbarui.' : 'Preset berhasil ditambahkan.'
+    clearPresetForm()
+  }
+}
+
+function editPreset(preset: ActivityPreset) {
+  editingPresetId.value = preset.id
+  presetForm.title = preset.title
+  presetForm.category = preset.category
+  presetForm.default_area = preset.default_area
+  presetForm.default_unit = preset.default_unit
+  presetForm.icon = preset.icon
+  successMessage.value = ''
+}
+
+function clearPresetForm() {
+  editingPresetId.value = null
+  presetForm.title = ''
+  presetForm.category = 'Lainnya'
+  presetForm.default_area = 'Gudang'
+  presetForm.default_unit = 'paket'
+  presetForm.icon = 'Package'
+}
+
+async function removePreset(id: string) {
+  successMessage.value = ''
+  if (await deletePreset(id)) {
+    if (editingPresetId.value === id) clearPresetForm()
+    successMessage.value = 'Preset berhasil dihapus.'
+  }
+}
+
+async function reorderPreset(id: string, direction: 'up' | 'down') {
+  successMessage.value = ''
+  if (await movePreset(id, direction)) successMessage.value = 'Urutan preset diperbarui.'
+}
+
+async function signOut() {
+  const { error } = await supabase.auth.signOut()
+  if (error) {
+    errorMessage.value = 'Gagal keluar. Periksa koneksi lalu coba lagi.'
+    return
+  }
+  await navigateTo('/login')
+}
+
+</script>
+
+<template>
+  <div class="space-y-6">
+    <header>
+      <p class="text-sm font-medium text-[#4D79A8]">Akun & preferensi</p>
+      <h1 class="mt-1 text-2xl font-bold tracking-tight text-[#223A5E] sm:text-3xl">Preset & profil</h1>
+      <p class="mt-2 text-sm text-[#4D79A8]">Atur identitas kerja dan tombol mulai cepatmu.</p>
+    </header>
+
+    <p v-if="errorMessage" role="alert" class="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{{ errorMessage }}</p>
+    <p v-if="successMessage" role="status" class="rounded-2xl bg-[#E6F0FA] px-4 py-3 text-sm text-[#223A5E]">{{ successMessage }}</p>
+
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <Card class="min-w-0 rounded-3xl border-[#D0E1F2] bg-white shadow-sm">
+        <CardHeader>
+          <div class="flex items-center gap-3">
+            <span class="grid size-10 place-items-center rounded-2xl bg-[#E6F0FA] text-[#355982]">
+              <UserRound class="size-5" />
+            </span>
+            <div class="min-w-0">
+              <CardTitle class="text-base text-[#223A5E]">Profil kerja</CardTitle>
+              <CardDescription class="mt-1 break-all">{{ user?.email }}</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <form class="space-y-4" @submit.prevent="submitProfile">
+            <div class="space-y-2">
+              <Label for="full-name">Nama lengkap</Label>
+              <Input id="full-name" v-model="profileForm.full_name" required minlength="2" />
+            </div>
+            <div class="space-y-2">
+              <Label for="role-title">Jabatan</Label>
+              <Input id="role-title" v-model="profileForm.role_title" placeholder="Production Support" />
+            </div>
+            <div class="space-y-2">
+              <Label for="work-area">Area kerja utama</Label>
+              <Input id="work-area" v-model="profileForm.work_area" placeholder="Jatake / Area Produksi" />
+            </div>
+            <Button class="w-full rounded-full bg-[#223A5E] hover:bg-[#355982]" :disabled="busy">
+              <Save class="size-4" />
+              Simpan profil
+            </Button>
+          </form>
+
+          <div class="mt-4 border-t border-[#E6F0FA] pt-4">
+            <Button variant="outline" class="w-full rounded-full border-[#D0E1F2] text-[#355982]" @click="signOut">
+              <LogOut class="size-4" />
+              Keluar dari akun
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div class="min-w-0 space-y-5">
+        <Card class="rounded-3xl border-[#D0E1F2] bg-white shadow-sm">
+          <CardHeader>
+            <CardTitle class="text-base text-[#223A5E]">
+              {{ editingPresetId ? 'Edit preset aktivitas' : 'Tambah preset aktivitas' }}
+            </CardTitle>
+            <CardDescription class="mt-1">Preset tampil di bagian Mulai cepat.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form class="space-y-4" @submit.prevent="submitPreset">
+              <div class="space-y-2">
+                <Label for="preset-title">Nama preset</Label>
+                <Input id="preset-title" v-model="presetForm.title" minlength="2" required placeholder="Contoh: Stock opname rak A" />
+              </div>
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div class="space-y-2">
+                  <Label for="preset-category">Kategori</Label>
+                  <select id="preset-category" v-model="presetForm.category" class="h-10 w-full rounded-md border border-input bg-white px-3 text-sm text-[#223A5E]">
+                    <option v-for="category in activityCategories" :key="category" :value="category">{{ category }}</option>
+                  </select>
+                </div>
+                <div class="space-y-2">
+                  <Label for="preset-icon">Ikon</Label>
+                  <select id="preset-icon" v-model="presetForm.icon" class="h-10 w-full rounded-md border border-input bg-white px-3 text-sm text-[#223A5E]">
+                    <option value="Package">Paket</option>
+                    <option value="ShieldCheck">APD</option>
+                    <option value="Truck">Penerimaan</option>
+                    <option value="Send">Distribusi</option>
+                    <option value="ClipboardCheck">Pengecekan</option>
+                  </select>
+                </div>
+                <div class="space-y-2">
+                  <Label for="preset-area">Area default</Label>
+                  <Input id="preset-area" v-model="presetForm.default_area" required />
+                </div>
+                <div class="space-y-2">
+                  <Label for="preset-unit">Satuan output</Label>
+                  <Input id="preset-unit" v-model="presetForm.default_unit" placeholder="paket" />
+                </div>
+              </div>
+              <Button class="w-full rounded-full bg-[#223A5E] hover:bg-[#355982]" :disabled="busy || pendingPreset">
+                <Plus class="size-4" />
+                {{ pendingPreset ? 'Menyimpan…' : editingPresetId ? 'Simpan perubahan' : 'Tambah preset' }}
+              </Button>
+              <Button
+                v-if="editingPresetId"
+                type="button"
+                variant="outline"
+                class="w-full rounded-full border-[#D0E1F2] text-[#355982]"
+                @click="clearPresetForm"
+              >
+                <X class="size-4" />
+                Batal mengedit
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card class="rounded-3xl border-[#D0E1F2] bg-white shadow-sm">
+          <CardHeader>
+            <CardTitle class="text-base text-[#223A5E]">Preset tersimpan</CardTitle>
+            <CardDescription class="mt-1">{{ presets.length }} preset aktif</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div v-if="!presets.length" class="rounded-2xl bg-[#F3F8FD] px-4 py-8 text-center text-sm text-[#4D79A8]">
+              Belum ada preset. Tambahkan preset untuk mulai lebih cepat.
+            </div>
+            <ul v-else class="divide-y divide-[#E6F0FA]">
+              <li v-for="(preset, index) in presets" :key="preset.id" class="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-semibold text-[#223A5E]">{{ preset.title }}</span>
+                  <span class="mt-1 block truncate text-xs text-[#6E9ECC]">{{ preset.category }} · {{ preset.default_area }} · {{ preset.default_unit }}</span>
+                </span>
+                <div class="flex shrink-0 items-center gap-0.5">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    class="size-8 rounded-full text-[#4D79A8]"
+                    :disabled="busy || index === 0"
+                    :aria-label="`Pindahkan ${preset.title} ke atas`"
+                    @click="reorderPreset(preset.id, 'up')"
+                  >
+                    <ArrowUp class="size-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    class="size-8 rounded-full text-[#4D79A8]"
+                    :disabled="busy || index === presets.length - 1"
+                    :aria-label="`Pindahkan ${preset.title} ke bawah`"
+                    @click="reorderPreset(preset.id, 'down')"
+                  >
+                    <ArrowDown class="size-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    class="size-8 rounded-full text-[#4D79A8]"
+                    :disabled="busy"
+                    :aria-label="`Edit preset ${preset.title}`"
+                    @click="editPreset(preset)"
+                  >
+                    <Pencil class="size-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    class="size-8 rounded-full text-[#4D79A8] hover:bg-red-50 hover:text-red-700"
+                    :disabled="busy"
+                    :aria-label="`Hapus preset ${preset.title}`"
+                    @click="removePreset(preset.id)"
+                  >
+                    <Trash2 class="size-4" />
+                  </Button>
+                </div>
+              </li>
+            </ul>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  </div>
+</template>

@@ -1,0 +1,11 @@
+{
+    "schema_version": 2,
+    "commit": "",
+    "indexed_at": "2026-11-30T15:13:09Z",
+    "project": "gascatet",
+    "nodes": 465,
+    "edges": 696,
+    "original_size": 2883584,
+    "compressed_size": 231456,
+    "compression_level": 9
+}

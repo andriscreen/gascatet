@@ -20,7 +20,25 @@ const {
 const profileForm = reactive({
   full_name: '',
   role_title: 'Production Support',
-  work_area: 'Area Produksi'
+  work_area: 'Area Produksi',
+  scheduled_work_minutes: 480,
+  scheduled_break_minutes: 60,
+  work_days: [1, 2, 3, 4, 5] as number[]
+})
+const weekdays = [
+  { value: 1, label: 'Sen' },
+  { value: 2, label: 'Sel' },
+  { value: 3, label: 'Rab' },
+  { value: 4, label: 'Kam' },
+  { value: 5, label: 'Jum' },
+  { value: 6, label: 'Sab' },
+  { value: 0, label: 'Min' }
+]
+const scheduledWorkHours = computed({
+  get: () => profileForm.scheduled_work_minutes / 60,
+  set: (hours: number) => {
+    profileForm.scheduled_work_minutes = Math.round(hours * 60)
+  }
 })
 const presetForm = reactive({
   title: '',
@@ -38,10 +56,30 @@ watch(profile, (value) => {
   profileForm.full_name = value.full_name
   profileForm.role_title = value.role_title
   profileForm.work_area = value.work_area
+  profileForm.scheduled_work_minutes = value.scheduled_work_minutes ?? 480
+  profileForm.scheduled_break_minutes = value.scheduled_break_minutes ?? 60
+  profileForm.work_days = Array.isArray(value.work_days) ? [...value.work_days] : [1, 2, 3, 4, 5]
 }, { immediate: true })
 
 async function submitProfile() {
   successMessage.value = ''
+  if (!profileForm.work_days.length) {
+    errorMessage.value = 'Pilih minimal satu hari kerja.'
+    return
+  }
+
+  if (
+    !Number.isInteger(profileForm.scheduled_work_minutes)
+    || !Number.isInteger(profileForm.scheduled_break_minutes)
+    || profileForm.scheduled_work_minutes < 60
+    || profileForm.scheduled_work_minutes > 960
+    || profileForm.scheduled_break_minutes < 0
+    || profileForm.scheduled_break_minutes > 240
+  ) {
+    errorMessage.value = 'Periksa kembali durasi kerja dan istirahat yang diisi.'
+    return
+  }
+
   const saved = await saveProfile(profileForm)
   if (saved) successMessage.value = 'Profil berhasil diperbarui.'
 }
@@ -149,6 +187,61 @@ async function signOut() {
             <div class="space-y-2">
               <Label for="work-area">Area kerja utama</Label>
               <Input id="work-area" v-model="profileForm.work_area" placeholder="Jatake / Area Produksi" />
+            </div>
+            <div class="space-y-4 rounded-2xl bg-[#F3F8FD] p-4">
+              <div>
+                <h3 class="text-sm font-semibold text-[#223A5E]">Jadwal kerja</h3>
+                <p class="mt-1 text-xs leading-relaxed text-[#4D79A8]">
+                  Jadwal standar sebagai acuan laporan, termasuk periode sebelumnya. Istirahat terjadwal tidak dihitung sebagai jam kerja efektif.
+                </p>
+              </div>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div class="space-y-2">
+                  <Label for="scheduled-work-hours">Jam kerja efektif per hari</Label>
+                  <Input
+                    id="scheduled-work-hours"
+                    v-model.number="scheduledWorkHours"
+                    type="number"
+                    min="1"
+                    max="16"
+                    step="0.25"
+                    required
+                  />
+                </div>
+                <div class="space-y-2">
+                  <Label for="scheduled-break-minutes">Istirahat terjadwal (menit)</Label>
+                  <Input
+                    id="scheduled-break-minutes"
+                    v-model.number="profileForm.scheduled_break_minutes"
+                    type="number"
+                    min="0"
+                    max="240"
+                    step="5"
+                    required
+                  />
+                </div>
+              </div>
+              <fieldset class="space-y-2">
+                <legend class="text-sm font-medium text-[#223A5E]">Hari kerja</legend>
+                <div class="flex flex-wrap gap-2">
+                  <label
+                    v-for="weekday in weekdays"
+                    :key="weekday.value"
+                    class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition-colors"
+                    :class="profileForm.work_days.includes(weekday.value)
+                      ? 'border-[#223A5E] bg-[#223A5E] text-white'
+                      : 'border-[#D0E1F2] bg-white text-[#355982]'"
+                  >
+                    <input
+                      v-model="profileForm.work_days"
+                      type="checkbox"
+                      :value="weekday.value"
+                      class="sr-only"
+                    />
+                    {{ weekday.label }}
+                  </label>
+                </div>
+              </fieldset>
             </div>
             <Button class="w-full rounded-full bg-[#223A5E] hover:bg-[#355982]" :disabled="busy">
               <Save class="size-4" />

@@ -24,9 +24,9 @@ const activeSession = computed(() =>
 <template>
   <Card
     class="overflow-hidden rounded-3xl border-0 bg-[#223A5E] bg-cover bg-center text-white shadow-[0_20px_50px_rgba(34,58,94,0.2)]"
-    :style="!activity
-      ? { backgroundImage: 'linear-gradient(135deg, rgba(34,58,94,0.78), rgba(34,58,94,0.88)), url(/assets/img/backgorund.png)' }
-      : undefined"
+    :style="activity
+      ? { backgroundImage: 'linear-gradient(135deg, rgba(34,58,94,0.62), rgba(34,58,94,0.78)), url(/assets/img/background2.png)' }
+      : { backgroundImage: 'linear-gradient(135deg, rgba(34,58,94,0.78), rgba(34,58,94,0.88)), url(/assets/img/backgorund.png)' }"
   >
     <CardContent class="p-5 sm:p-7">
       <div class="flex items-start justify-between gap-4">

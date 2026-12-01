@@ -15,7 +15,6 @@ const {
   getElapsedSeconds,
   getActiveSession,
   loading,
-  now,
   onHoldActivities,
   presets,
   profile,
@@ -24,6 +23,7 @@ const {
   startActivity,
   pauseActivity,
   completeActivity,
+  serverNow,
   today,
   todaysActivities,
   totalSecondsToday
@@ -53,7 +53,7 @@ const greeting = computed(() => {
 const hasLongRunningActivity = computed(() => {
   const activeSession = activeActivity.value ? getActiveSession(activeActivity.value) : null
   return activeSession
-    ? now.value - new Date(activeSession.started_at).getTime() >= 2 * 60 * 60 * 1000
+    ? serverNow.value - new Date(activeSession.started_at).getTime() >= 2 * 60 * 60 * 1000
     : false
 })
 

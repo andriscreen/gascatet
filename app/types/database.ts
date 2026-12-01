@@ -12,6 +12,9 @@ export type Profile = {
   full_name: string
   role_title: string
   work_area: string
+  scheduled_work_minutes: number
+  scheduled_break_minutes: number
+  work_days: number[]
   avatar_url: string | null
   created_at: string
   updated_at: string
@@ -123,6 +126,10 @@ export interface Database {
     }
     Views: Record<string, never>
     Functions: {
+      get_server_time: {
+        Args: Record<string, never>
+        Returns: string
+      }
       start_activity: {
         Args: {
           p_title: string

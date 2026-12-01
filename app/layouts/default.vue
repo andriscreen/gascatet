@@ -8,7 +8,7 @@ const user = useSupabaseUser()
 <template>
   <div class="min-h-screen bg-background">
     <AppNavigation />
-    <main class="min-h-screen px-4 pb-[calc(7rem_+_env(safe-area-inset-bottom,0px))] pt-5 sm:px-6 lg:ml-64 lg:px-8 lg:pb-10 lg:pt-8">
+    <main class="min-h-screen px-4 pb-[calc(7rem_+_env(safe-area-inset-bottom,0px))] pt-5 sm:px-6 min-[1025px]:ml-64 min-[1025px]:px-8 min-[1025px]:pb-10 min-[1025px]:pt-8">
       <div class="mx-auto w-full min-w-0 max-w-6xl">
         <div
           v-if="!user"

@@ -39,9 +39,12 @@ export function useActivityTimer() {
   const presets = useState<ActivityPreset[]>('activity-timer-presets', () => [])
   const profile = useState<Profile | null>('activity-timer-profile', () => null)
   const now = useState<number>('activity-timer-now', () => Date.now())
+  const serverClockOffset = useState<number>('activity-timer-server-clock-offset', () => 0)
   const loading = useState('activity-timer-loading', () => false)
   const busy = useState('activity-timer-busy', () => false)
   const errorMessage = useState('activity-timer-error', () => '')
+  let refreshRequestId = 0
+  const serverNow = computed(() => now.value + serverClockOffset.value)
   const today = computed(() => localDateKey(new Date(now.value)))
 
   const todaysActivities = computed(() =>
@@ -63,7 +66,7 @@ export function useActivityTimer() {
   function getElapsedSeconds(activity: ActivityWithSessions) {
     return activity.activity_sessions.reduce((sum, session) => {
       if (session.ended_at) return sum + session.duration_seconds
-      return sum + Math.max(0, Math.floor((now.value - new Date(session.started_at).getTime()) / 1000))
+      return sum + Math.max(0, Math.floor((serverNow.value - new Date(session.started_at).getTime()) / 1000))
     }, 0)
   }
 
@@ -75,11 +78,22 @@ export function useActivityTimer() {
     const currentUserId = userId.value
     if (!currentUserId) return false
 
+    const requestId = ++refreshRequestId
     loading.value = true
     errorMessage.value = ''
 
     try {
-      const [activityResult, presetResult, profileResult] = await Promise.all([
+      const serverTimeRequest = (async () => {
+        const requestStartedAt = Date.now()
+        const result = await supabase.rpc('get_server_time')
+        return {
+          ...result,
+          requestStartedAt,
+          responseReceivedAt: Date.now()
+        }
+      })()
+
+      const [activityResult, presetResult, profileResult, clockResult] = await Promise.all([
         supabase
           .from('activities')
           .select('*, activity_sessions(*)')
@@ -96,11 +110,15 @@ export function useActivityTimer() {
           .from('profiles')
           .select('*')
           .eq('id', currentUserId)
-          .maybeSingle()
+          .maybeSingle(),
+        serverTimeRequest
       ])
 
       if (activityResult.error) {
         throw new Error(`Gagal memuat aktivitas: ${activityResult.error.message}`)
+      }
+      if (clockResult.error) {
+        throw new Error(`Gagal menyinkronkan waktu server: ${clockResult.error.message}`)
       }
       if (presetResult.error) {
         throw new Error(`Gagal memuat preset: ${presetResult.error.message}`)
@@ -109,15 +127,26 @@ export function useActivityTimer() {
         throw new Error(`Gagal memuat profil: ${profileResult.error.message}`)
       }
 
+      const serverTimestamp = Date.parse(clockResult.data)
+      if (!Number.isFinite(serverTimestamp)) {
+        throw new Error('Waktu server tidak valid.')
+      }
+      if (userId.value !== currentUserId || requestId !== refreshRequestId) return false
+
+      serverClockOffset.value = serverTimestamp
+        - (clockResult.requestStartedAt + clockResult.responseReceivedAt) / 2
+
       activities.value = activityResult.data
       presets.value = presetResult.data
       profile.value = profileResult.data
       return true
     } catch (error) {
-      errorMessage.value = messageFromError(error)
+      if (userId.value === currentUserId && requestId === refreshRequestId) {
+        errorMessage.value = messageFromError(error)
+      }
       return false
     } finally {
-      loading.value = false
+      if (requestId === refreshRequestId) loading.value = false
     }
   }
 
@@ -208,7 +237,10 @@ export function useActivityTimer() {
     }))
   }
 
-  async function saveProfile(input: Pick<Profile, 'full_name' | 'role_title' | 'work_area'>) {
+  async function saveProfile(input: Pick<
+    Profile,
+    'full_name' | 'role_title' | 'work_area' | 'scheduled_work_minutes' | 'scheduled_break_minutes' | 'work_days'
+  >) {
     const currentUserId = userId.value
     if (!currentUserId || busy.value) return false
 
@@ -301,38 +333,65 @@ export function useActivityTimer() {
   let channel: RealtimeChannel | undefined
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
   let clockTimer: ReturnType<typeof setInterval> | undefined
+  let mounted = false
+  let subscribedUserId: string | null | undefined
+
+  function scheduleRefresh() {
+    if (refreshTimer) clearTimeout(refreshTimer)
+    refreshTimer = setTimeout(() => void refresh(), 150)
+  }
+
+  function syncUser(currentUserId: string | null) {
+    if (subscribedUserId === currentUserId) return
+    subscribedUserId = currentUserId
+
+    if (channel) {
+      void supabase.removeChannel(channel)
+      channel = undefined
+    }
+    if (refreshTimer) {
+      clearTimeout(refreshTimer)
+      refreshTimer = undefined
+    }
+
+    if (!currentUserId) {
+      refreshRequestId += 1
+      activities.value = []
+      presets.value = []
+      profile.value = null
+      loading.value = false
+      errorMessage.value = ''
+      return
+    }
+
+    void refresh()
+    channel = supabase
+      .channel(`activity-feed-${currentUserId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'activities',
+        filter: `user_id=eq.${currentUserId}`
+      }, scheduleRefresh)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'activity_sessions',
+        filter: `user_id=eq.${currentUserId}`
+      }, scheduleRefresh)
+      .subscribe()
+  }
+
+  watch(userId, (currentUserId) => {
+    if (mounted) syncUser(currentUserId)
+  })
 
   onMounted(() => {
+    mounted = true
     clockTimer = setInterval(() => {
       now.value = Date.now()
     }, 1000)
-
-    void refresh()
-
-    const currentUserId = userId.value
-    if (currentUserId) {
-      channel = supabase
-        .channel(`activity-feed-${currentUserId}`)
-        .on('postgres_changes', {
-          event: '*',
-          schema: 'public',
-          table: 'activities',
-          filter: `user_id=eq.${currentUserId}`
-        }, () => {
-          if (refreshTimer) clearTimeout(refreshTimer)
-          refreshTimer = setTimeout(() => void refresh(), 150)
-        })
-        .on('postgres_changes', {
-          event: '*',
-          schema: 'public',
-          table: 'activity_sessions',
-          filter: `user_id=eq.${currentUserId}`
-        }, () => {
-          if (refreshTimer) clearTimeout(refreshTimer)
-          refreshTimer = setTimeout(() => void refresh(), 150)
-        })
-        .subscribe()
-    }
+    syncUser(userId.value)
   })
 
   onScopeDispose(() => {
@@ -352,6 +411,7 @@ export function useActivityTimer() {
     presets,
     profile,
     now,
+    serverNow,
     today,
     loading,
     busy,

@@ -9,9 +9,11 @@ GasCatet adalah aplikasi web untuk mencatat aktivitas operasional harian dan wak
 - Mulai cepat dari preset aktivitas, serta jeda, lanjutkan, ganti, dan selesaikan aktivitas.
 - Riwayat aktivitas dan sesi waktu, termasuk pencatatan manual, pengeditan catatan/kendala, serta penghapusan aktivitas dengan konfirmasi.
 - Rekap durasi aktivitas berdasarkan periode dan kategori.
-- Salin ringkasan aktivitas untuk WhatsApp dan unduh laporan CSV.
+- Salin ringkasan aktivitas untuk WhatsApp, atau unduh laporan Excel (.xlsx) dan CSV.
 - Pengaturan profil dan pengelolaan preset aktivitas.
+- Jadwal jam kerja, istirahat terjadwal, dan hari kerja untuk konteks persentase laporan.
 - Tampilan responsif untuk ponsel, tablet, dan desktop.
+- Dapat dipasang sebagai aplikasi di ponsel melalui Chrome.
 - Row Level Security (RLS) Supabase untuk membatasi akses data pengguna.
 
 ## Teknologi
@@ -27,6 +29,8 @@ GasCatet adalah aplikasi web untuk mencatat aktivitas operasional harian dan wak
 - npm
 - Project Supabase
 - Docker, jika ingin menjalankan Supabase secara lokal
+
+Aplikasi dapat dipasang dari Chrome pada koneksi HTTPS. Di ponsel Android, buka menu Chrome lalu pilih **Install app** atau **Add to Home screen**.
 
 ## Instalasi
 

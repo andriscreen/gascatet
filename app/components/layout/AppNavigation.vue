@@ -31,7 +31,7 @@ async function signOut() {
 </script>
 
 <template>
-  <aside class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-border bg-white px-5 py-7 lg:flex">
+  <aside class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-border bg-white px-5 py-7 min-[1025px]:flex">
     <NuxtLink to="/" class="mb-10 flex items-center gap-3 px-2">
       <img src="/assets/img/gascatetlogo.png" alt="" class="size-10 shrink-0 object-contain" />
       <span>
@@ -71,7 +71,7 @@ async function signOut() {
 
   <nav
     aria-label="Navigasi utama"
-    class="fixed inset-x-4 bottom-[calc(1rem_+_env(safe-area-inset-bottom,0px))] z-40 flex items-center justify-around rounded-full bg-[#223A5E] p-2 text-white shadow-[0_12px_40px_rgba(34,58,94,0.28)] lg:hidden"
+    class="fixed inset-x-4 bottom-[calc(1rem_+_env(safe-area-inset-bottom,0px))] z-40 flex items-center justify-around rounded-full bg-[#223A5E] p-2 text-white shadow-[0_12px_40px_rgba(34,58,94,0.28)] min-[1025px]:hidden"
   >
     <NuxtLink
       v-for="link in links"

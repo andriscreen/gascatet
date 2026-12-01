@@ -7,7 +7,108 @@ export interface CategoryReport {
   tasks: number
 }
 
+export interface ReportExportRow {
+  activityDate: Date
+  title: string
+  category: string
+  area: string
+  status: string
+  output: string
+  sessionNumber: number | null
+  startedAt: Date | null
+  endedAt: Date | null
+  durationSeconds: number
+  totalDurationSeconds: number
+  notes: string
+  blockerNote: string
+}
+
+export interface WorkTimeSummary {
+  scheduledWorkdayCount: number
+  scheduledWorkSeconds: number
+  recordedActivitySeconds: number
+  supportAndBreakSeconds: number
+  scheduledBreakSeconds: number
+  recordedActivityPercentage: number
+  supportAndBreakPercentage: number
+  overtimeSeconds: number
+}
+
+export function countScheduledWorkdays(startDate: string, endDate: string, workDays: number[]) {
+  const start = new Date(`${startDate}T00:00:00Z`)
+  const end = new Date(`${endDate}T00:00:00Z`)
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end < start) return 0
+
+  const selectedDays = new Set(workDays.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6))
+  const dayCount = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1
+  const fullWeeks = Math.floor(dayCount / 7)
+  const remainder = dayCount % 7
+  let count = fullWeeks * selectedDays.size
+
+  for (let index = 0; index < remainder; index += 1) {
+    if (selectedDays.has((start.getUTCDay() + index) % 7)) count += 1
+  }
+
+  return count
+}
+
+function formatDurationLabel(seconds: number) {
+  const total = Math.max(0, Math.floor(seconds))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const remainder = total % 60
+  const parts: string[] = []
+  if (hours) parts.push(`${hours} jam`)
+  if (minutes) parts.push(`${minutes} menit`)
+  if (remainder || !parts.length) parts.push(`${remainder} detik`)
+  return parts.join(' ')
+}
+
 export function useReports() {
+  function exportRows(activities: ActivityWithSessions[], currentTime: number): ReportExportRow[] {
+    return activities.flatMap<ReportExportRow>((activity) => {
+      const sessions = [...activity.activity_sessions].sort((a, b) =>
+        new Date(a.started_at).getTime() - new Date(b.started_at).getTime()
+      )
+      const status = activity.status === 'in_progress'
+        ? 'Sedang berjalan'
+        : activity.status === 'on_hold'
+          ? 'Tertunda'
+          : 'Selesai'
+      const base = {
+        activityDate: new Date(`${activity.activity_date}T12:00:00`),
+        title: activity.title,
+        category: activity.category,
+        area: activity.target_area,
+        status,
+        output: activity.quantity === null ? '' : `${activity.quantity} ${activity.unit}`,
+        totalDurationSeconds: activity.total_duration_seconds,
+        notes: activity.notes ?? '',
+        blockerNote: activity.blocker_note ?? ''
+      }
+
+      if (!sessions.length) {
+        return [{
+          ...base,
+          sessionNumber: null,
+          startedAt: null,
+          endedAt: null,
+          durationSeconds: 0
+        }]
+      }
+
+      return sessions.map((session, index) => ({
+        ...base,
+        sessionNumber: index + 1,
+        startedAt: new Date(session.started_at),
+        endedAt: session.ended_at ? new Date(session.ended_at) : null,
+        durationSeconds: session.ended_at
+          ? session.duration_seconds
+          : Math.max(0, Math.floor((currentTime - new Date(session.started_at).getTime()) / 1000))
+      }))
+    })
+  }
+
   function categoryBreakdown(activities: ActivityWithSessions[]): CategoryReport[] {
     const totals = new Map<ActivityCategory, { seconds: number; tasks: number }>()
 
@@ -30,34 +131,89 @@ export function useReports() {
       .sort((a, b) => b.seconds - a.seconds)
   }
 
-  function toCsv(activities: ActivityWithSessions[]) {
+  function toCsv(
+    activities: ActivityWithSessions[],
+    currentTime: number,
+    periodLabel: string,
+    timeSummary: WorkTimeSummary
+  ) {
+    const formatDate = (date: Date) => new Intl.DateTimeFormat('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    }).format(date)
+    const formatTime = (date: Date) => new Intl.DateTimeFormat('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).format(date)
     const rows = [
-      ['Tanggal', 'Aktivitas', 'Kategori', 'Area', 'Status', 'Jumlah', 'Satuan', 'Durasi (detik)', 'Mulai', 'Selesai']
+      ['GasCatet - Rekap Aktivitas'],
+      ['Part of Andri Digital'],
+      ['Periode', periodLabel],
+      ['Hari kerja terjadwal', timeSummary.scheduledWorkdayCount.toString()],
+      ['Jam kerja efektif terjadwal', formatDurationLabel(timeSummary.scheduledWorkSeconds)],
+      [
+        'Aktivitas tercatat',
+        formatDurationLabel(Math.min(timeSummary.recordedActivitySeconds, timeSummary.scheduledWorkSeconds)),
+        `${timeSummary.recordedActivityPercentage}%`
+      ],
+      [
+        'Waktu Pendukung & Jeda (estimasi)',
+        formatDurationLabel(timeSummary.supportAndBreakSeconds),
+        `${timeSummary.supportAndBreakPercentage}%`
+      ],
+      ['Istirahat terjadwal (di luar jam kerja)', formatDurationLabel(timeSummary.scheduledBreakSeconds)],
+      ...(timeSummary.overtimeSeconds
+        ? [['Aktivitas tercatat melebihi jadwal', formatDurationLabel(timeSummary.overtimeSeconds)]]
+        : []),
+      ['Catatan', 'Persentase memakai jadwal kerja di profil. Waktu Pendukung & Jeda adalah estimasi dan dapat mencakup briefing, koordinasi, persiapan, pemulihan, serta kebutuhan pribadi. Pencatatan bersifat opsional.'],
+      [],
+      [
+        'Tanggal',
+        'Aktivitas',
+        'Kategori',
+        'Area',
+        'Status',
+        'Output',
+        'Sesi ke-',
+        'Mulai pukul',
+        'Selesai pukul',
+        'Durasi sesi',
+        'Total durasi aktivitas',
+        'Catatan',
+        'Kendala'
+      ]
     ]
 
-    for (const activity of activities) {
-      for (const session of activity.activity_sessions) {
-        rows.push([
-          activity.activity_date,
-          activity.title,
-          activity.category,
-          activity.target_area,
-          activity.status,
-          activity.quantity?.toString() ?? '',
-          activity.unit,
-          (session.ended_at
-            ? session.duration_seconds
-            : Math.max(0, Math.floor((Date.now() - new Date(session.started_at).getTime()) / 1000))
-          ).toString(),
-          session.started_at,
-          session.ended_at ?? ''
-        ])
-      }
+    for (const item of exportRows(activities, currentTime)) {
+      rows.push([
+        formatDate(item.activityDate),
+        item.title,
+        item.category,
+        item.area,
+        item.status,
+        item.output,
+        item.sessionNumber?.toString() ?? '',
+        item.startedAt ? formatTime(item.startedAt) : '',
+        item.endedAt ? formatTime(item.endedAt) : item.startedAt ? 'Masih berjalan' : '',
+        formatDurationLabel(item.durationSeconds),
+        formatDurationLabel(item.totalDurationSeconds),
+        item.notes,
+        item.blockerNote
+      ])
     }
 
-    return rows.map((row) =>
-      row.map((field) => `"${field.replaceAll('"', '""')}"`).join(',')
-    ).join('\r\n')
+    const encodeField = (field: string) => {
+      const safeField = /^[\t\r\n ]*[=+\-@]/.test(field) ? `'${field}` : field
+      return `"${safeField.replaceAll('"', '""')}"`
+    }
+
+    return [
+      'sep=;',
+      ...rows.map((row) => row.map(encodeField).join(';'))
+    ].join('\r\n')
   }
 
   function toStandupText(activities: ActivityWithSessions[], dateLabel: string) {
@@ -78,5 +234,5 @@ export function useReports() {
     return lines.join('\n')
   }
 
-  return { categoryBreakdown, toCsv, toStandupText }
+  return { categoryBreakdown, countScheduledWorkdays, exportRows, toCsv, toStandupText }
 }

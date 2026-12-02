@@ -148,15 +148,25 @@ export function useReports() {
       minute: '2-digit',
       hourCycle: 'h23'
     }).format(date)
+    const recordedActivitySeconds = Math.min(
+      timeSummary.recordedActivitySeconds,
+      timeSummary.scheduledWorkSeconds
+    )
+    const completedCount = activities.filter((activity) => activity.status === 'done').length
+    const inProgressCount = activities.filter((activity) => activity.status === 'in_progress').length
+    const onHoldCount = activities.filter((activity) => activity.status === 'on_hold').length
     const rows = [
       ['GasCatet - Rekap Aktivitas'],
       ['Part of Andri Digital'],
-      ['Periode', periodLabel],
-      ['Hari kerja terjadwal', timeSummary.scheduledWorkdayCount.toString()],
-      ['Jam kerja efektif terjadwal', formatDurationLabel(timeSummary.scheduledWorkSeconds)],
+      ['Periode laporan', periodLabel],
+      [],
+      ['RINGKASAN LAPORAN'],
+      ['Metrik', 'Nilai', 'Persentase'],
+      ['Hari kerja terjadwal', timeSummary.scheduledWorkdayCount.toString(), ''],
+      ['Jam kerja efektif terjadwal', formatDurationLabel(timeSummary.scheduledWorkSeconds), ''],
       [
         'Aktivitas tercatat',
-        formatDurationLabel(Math.min(timeSummary.recordedActivitySeconds, timeSummary.scheduledWorkSeconds)),
+        formatDurationLabel(recordedActivitySeconds),
         `${timeSummary.recordedActivityPercentage}%`
       ],
       [
@@ -164,11 +174,13 @@ export function useReports() {
         formatDurationLabel(timeSummary.supportAndBreakSeconds),
         `${timeSummary.supportAndBreakPercentage}%`
       ],
-      ['Istirahat terjadwal (di luar jam kerja)', formatDurationLabel(timeSummary.scheduledBreakSeconds)],
+      ['Istirahat terjadwal (di luar jam kerja)', formatDurationLabel(timeSummary.scheduledBreakSeconds), ''],
       ...(timeSummary.overtimeSeconds
-        ? [['Aktivitas tercatat melebihi jadwal', formatDurationLabel(timeSummary.overtimeSeconds)]]
+        ? [['Aktivitas tercatat melebihi jadwal', formatDurationLabel(timeSummary.overtimeSeconds), '']]
         : []),
       ['Catatan', 'Persentase memakai jadwal kerja di profil. Waktu Pendukung & Jeda adalah estimasi dan dapat mencakup briefing, koordinasi, persiapan, pemulihan, serta kebutuhan pribadi. Pencatatan bersifat opsional.'],
+      [],
+      [`${completedCount} aktivitas selesai · ${inProgressCount} sedang berjalan · ${onHoldCount} tertunda`],
       [],
       [
         'Tanggal',

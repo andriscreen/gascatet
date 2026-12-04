@@ -44,12 +44,26 @@ const presetForm = reactive({
   title: '',
   category: 'Lainnya' as ActivityCategory,
   default_area: 'Gudang',
-  default_unit: 'paket',
+  default_unit: 'sesi',
   icon: 'Package'
 })
 const successMessage = ref('')
 const pendingPreset = ref(false)
 const editingPresetId = ref<string | null>(null)
+const passwordForm = reactive({
+  newPassword: '',
+  confirmPassword: ''
+})
+const pendingPasswordChange = ref(false)
+const { showNotification } = useAppNotification()
+
+watch(errorMessage, (message) => {
+  if (message) showNotification(message, 'error')
+}, { flush: 'sync' })
+
+watch(successMessage, (message) => {
+  if (message) showNotification(message, 'success')
+}, { flush: 'sync' })
 
 watch(profile, (value) => {
   if (!value) return
@@ -84,6 +98,45 @@ async function submitProfile() {
   if (saved) successMessage.value = 'Profil berhasil diperbarui.'
 }
 
+async function changePassword() {
+  errorMessage.value = ''
+  successMessage.value = ''
+
+  if (passwordForm.newPassword.length < 8) {
+    errorMessage.value = 'Kata sandi baru minimal 8 karakter.'
+    return
+  }
+
+  if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+    errorMessage.value = 'Konfirmasi kata sandi tidak cocok.'
+    return
+  }
+
+  pendingPasswordChange.value = true
+  try {
+    const { error } = await supabase.auth.updateUser({ password: passwordForm.newPassword })
+    if (error) {
+      console.error('[settings] Supabase password update failed', {
+        code: error.code,
+        status: error.status
+      })
+      errorMessage.value = error.code === 'weak_password'
+        ? 'Kata sandi belum memenuhi persyaratan keamanan Supabase.'
+        : 'Gagal mengubah kata sandi. Periksa koneksi lalu coba lagi.'
+      return
+    }
+
+    passwordForm.newPassword = ''
+    passwordForm.confirmPassword = ''
+    successMessage.value = 'Kata sandi berhasil diubah.'
+  } catch (error) {
+    console.error('[settings] Unexpected password update error', error)
+    errorMessage.value = 'Koneksi terputus. Periksa jaringan lalu coba lagi.'
+  } finally {
+    pendingPasswordChange.value = false
+  }
+}
+
 async function submitPreset() {
   successMessage.value = ''
   if (presetForm.title.trim().length < 2) return
@@ -93,7 +146,7 @@ async function submitPreset() {
     title: presetForm.title.trim(),
     category: presetForm.category,
     default_area: presetForm.default_area.trim() || 'Gudang',
-    default_unit: presetForm.default_unit.trim() || 'paket',
+    default_unit: presetForm.default_unit.trim() || 'sesi',
     icon: presetForm.icon
   }
   const saved = editingPresetId.value
@@ -122,7 +175,7 @@ function clearPresetForm() {
   presetForm.title = ''
   presetForm.category = 'Lainnya'
   presetForm.default_area = 'Gudang'
-  presetForm.default_unit = 'paket'
+  presetForm.default_unit = 'sesi'
   presetForm.icon = 'Package'
 }
 
@@ -157,9 +210,6 @@ async function signOut() {
       <h1 class="mt-1 text-2xl font-bold tracking-tight text-[#223A5E] sm:text-3xl">Preset & profil</h1>
       <p class="mt-2 text-sm text-[#4D79A8]">Atur identitas kerja dan tombol mulai cepatmu.</p>
     </header>
-
-    <p v-if="errorMessage" role="alert" class="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{{ errorMessage }}</p>
-    <p v-if="successMessage" role="status" class="rounded-2xl bg-[#E6F0FA] px-4 py-3 text-sm text-[#223A5E]">{{ successMessage }}</p>
 
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <Card class="min-w-0 rounded-3xl border-[#D0E1F2] bg-white shadow-sm">
@@ -249,6 +299,45 @@ async function signOut() {
             </Button>
           </form>
 
+          <form class="mt-6 space-y-4 border-t border-[#E6F0FA] pt-5" @submit.prevent="changePassword">
+            <div>
+              <h3 class="text-sm font-semibold text-[#223A5E]">Ganti kata sandi</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[#4D79A8]">
+                Gunakan kata sandi baru minimal 8 karakter.
+              </p>
+            </div>
+            <div class="space-y-2">
+              <Label for="new-password">Kata sandi baru</Label>
+              <Input
+                id="new-password"
+                v-model="passwordForm.newPassword"
+                type="password"
+                autocomplete="new-password"
+                minlength="8"
+                required
+              />
+            </div>
+            <div class="space-y-2">
+              <Label for="confirm-password">Konfirmasi kata sandi baru</Label>
+              <Input
+                id="confirm-password"
+                v-model="passwordForm.confirmPassword"
+                type="password"
+                autocomplete="new-password"
+                minlength="8"
+                required
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="outline"
+              class="w-full rounded-full border-[#D0E1F2] text-[#355982]"
+              :disabled="pendingPasswordChange"
+            >
+              {{ pendingPasswordChange ? 'Mengubah kata sandi…' : 'Simpan kata sandi baru' }}
+            </Button>
+          </form>
+
           <div class="mt-4 border-t border-[#E6F0FA] pt-4">
             <Button variant="outline" class="w-full rounded-full border-[#D0E1F2] text-[#355982]" @click="signOut">
               <LogOut class="size-4" />
@@ -295,7 +384,7 @@ async function signOut() {
                 </div>
                 <div class="space-y-2">
                   <Label for="preset-unit">Satuan output</Label>
-                  <Input id="preset-unit" v-model="presetForm.default_unit" placeholder="paket" />
+                  <Input id="preset-unit" v-model="presetForm.default_unit" placeholder="sesi" />
                 </div>
               </div>
               <Button class="w-full rounded-full bg-[#223A5E] hover:bg-[#355982]" :disabled="busy || pendingPreset">

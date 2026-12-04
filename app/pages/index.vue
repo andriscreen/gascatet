@@ -3,22 +3,21 @@ import { Bell, CalendarDays, Clock3, Sparkles } from '@lucide/vue'
 import ActivityCard from '~/components/activity/ActivityCard.vue'
 import HeroTimerCard from '~/components/timer/HeroTimerCard.vue'
 import QuickPresetGrid from '~/components/timer/QuickPresetGrid.vue'
+import { useAppNotification } from '~/composables/useAppNotification'
 import type { ActivityCategory, ActivityPreset } from '~/types/database'
-import { activityCategories, formatDate } from '~/utils/activity'
+import { activityCategories, formatDate, formatShortDuration } from '~/utils/activity'
 
 const user = useSupabaseUser()
 const {
   activeActivity,
   busy,
   completedActivities,
-  errorMessage,
   getElapsedSeconds,
   getActiveSession,
   loading,
   onHoldActivities,
   presets,
   profile,
-  refresh,
   resumeActivity,
   startActivity,
   pauseActivity,
@@ -30,14 +29,20 @@ const {
 } = useActivityTimer()
 
 const dialogOpen = ref(false)
+const reminderDialogOpen = ref(false)
 const pendingAction = ref(false)
 const formError = ref('')
+const { showNotification } = useAppNotification()
+
+watch(formError, (message) => {
+  if (message) showNotification(message, 'error')
+}, { flush: 'sync' })
 const form = reactive({
   title: '',
   category: 'Lainnya' as ActivityCategory,
   target_area: 'Gudang',
   quantity: '',
-  unit: 'paket'
+  unit: 'sesi'
 })
 
 const fullName = computed(() =>
@@ -56,6 +61,12 @@ const hasLongRunningActivity = computed(() => {
     ? serverNow.value - new Date(activeSession.started_at).getTime() >= 2 * 60 * 60 * 1000
     : false
 })
+const activeSessionDuration = computed(() => {
+  const activeSession = activeActivity.value ? getActiveSession(activeActivity.value) : null
+  return activeSession
+    ? Math.max(0, Math.floor((serverNow.value - new Date(activeSession.started_at).getTime()) / 1000))
+    : 0
+})
 
 function openNewActivity() {
   formError.value = ''
@@ -63,7 +74,7 @@ function openNewActivity() {
   form.category = 'Lainnya'
   form.target_area = 'Gudang'
   form.quantity = ''
-  form.unit = 'paket'
+  form.unit = 'sesi'
   dialogOpen.value = true
 }
 
@@ -96,7 +107,7 @@ async function startCustomActivity() {
     category: form.category,
     target_area: form.target_area.trim() || 'Gudang',
     quantity,
-    unit: form.unit.trim() || 'paket'
+    unit: form.unit.trim() || 'sesi'
   })
   pendingAction.value = false
 
@@ -105,6 +116,13 @@ async function startCustomActivity() {
 
 async function pauseCurrent() {
   if (activeActivity.value) await pauseActivity(activeActivity.value.id)
+}
+
+async function pauseLongRunningActivity() {
+  if (!activeActivity.value || busy.value) return
+
+  const paused = await pauseActivity(activeActivity.value.id)
+  if (paused) reminderDialogOpen.value = false
 }
 
 async function completeCurrent() {
@@ -129,16 +147,50 @@ async function completeCurrent() {
         size="icon"
         class="relative size-11 shrink-0 rounded-full border-[#D0E1F2] bg-white text-[#355982]"
         :aria-label="hasLongRunningActivity ? 'Aktivitas sudah berjalan lebih dari dua jam' : 'Notifikasi'"
+        aria-haspopup="dialog"
+        :aria-expanded="reminderDialogOpen"
+        @click="reminderDialogOpen = true"
       >
         <Bell class="size-[18px]" />
         <span v-if="hasLongRunningActivity" class="absolute right-2 top-2 size-2 rounded-full bg-[#B94A48]" />
       </Button>
     </header>
 
-    <p v-if="errorMessage" role="alert" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-      {{ errorMessage }}
-      <Button variant="link" class="ml-1 h-auto p-0 text-red-700" @click="refresh">Coba lagi</Button>
-    </p>
+    <Dialog v-model:open="reminderDialogOpen">
+      <DialogContent class="rounded-3xl sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle class="text-[#223A5E]">
+            {{ hasLongRunningActivity ? 'Pengingat aktivitas' : 'Tidak ada pengingat' }}
+          </DialogTitle>
+          <DialogDescription v-if="hasLongRunningActivity && activeActivity">
+            Aktivitas <span class="font-semibold text-[#223A5E]">{{ activeActivity.title }}</span>
+            sudah berjalan {{ formatShortDuration(activeSessionDuration) }} tanpa jeda.
+          </DialogDescription>
+          <DialogDescription v-else>
+            Belum ada aktivitas yang perlu diingatkan.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button
+            v-if="hasLongRunningActivity"
+            type="button"
+            variant="outline"
+            class="rounded-full"
+            :disabled="busy"
+            @click="pauseLongRunningActivity"
+          >
+            {{ busy ? 'Menjeda…' : 'Jeda aktivitas' }}
+          </Button>
+          <Button
+            type="button"
+            class="rounded-full bg-[#223A5E] hover:bg-[#355982]"
+            @click="reminderDialogOpen = false"
+          >
+            Tutup
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <div class="grid grid-cols-1 gap-5 md:grid-cols-2 md:items-start lg:grid-cols-12 lg:gap-6">
       <section class="min-w-0 space-y-5 md:col-span-1 lg:col-span-5">
@@ -279,11 +331,9 @@ async function completeCurrent() {
             </div>
             <div class="space-y-2">
               <Label for="activity-unit">Satuan</Label>
-              <Input id="activity-unit" v-model="form.unit" placeholder="paket" />
+              <Input id="activity-unit" v-model="form.unit" placeholder="sesi" />
             </div>
           </div>
-          <p v-if="formError" role="alert" class="text-sm text-red-700">{{ formError }}</p>
-          <p v-if="errorMessage" role="alert" class="text-sm text-red-700">{{ errorMessage }}</p>
           <div class="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" class="rounded-full" @click="dialogOpen = false">Batal</Button>
             <Button type="submit" class="rounded-full bg-[#223A5E] hover:bg-[#355982]" :disabled="busy || pendingAction">

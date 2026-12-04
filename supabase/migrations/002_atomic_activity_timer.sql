@@ -65,7 +65,7 @@ create or replace function public.start_activity(
   p_category public.activity_category,
   p_target_area text,
   p_quantity integer default null,
-  p_unit text default 'paket',
+  p_unit text default 'sesi',
   p_preset_id uuid default null,
   p_activity_date date default current_date
 )
@@ -131,7 +131,7 @@ begin
     p_category,
     coalesce(nullif(btrim(p_target_area), ''), 'Gudang'),
     p_quantity,
-    coalesce(nullif(btrim(p_unit), ''), 'paket'),
+    coalesce(nullif(btrim(p_unit), ''), 'sesi'),
     'in_progress',
     coalesce(p_activity_date, current_date)
   )

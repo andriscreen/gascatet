@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import AppFooter from '~/components/layout/AppFooter.vue'
+import AppNotificationDialog from '~/components/layout/AppNotificationDialog.vue'
 </script>
 
 <template>
+  <AppNotificationDialog />
   <main class="grid min-h-screen place-items-center bg-background px-4 py-10">
     <div class="w-full max-w-md">
       <NuxtLink to="/" class="mb-6 flex items-center justify-center gap-3">

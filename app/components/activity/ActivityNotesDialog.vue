@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ActivityWithSessions, Database } from '~/types/database'
+import { useAppNotification } from '~/composables/useAppNotification'
 
 const props = defineProps<{ activity: ActivityWithSessions }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -11,6 +12,11 @@ const form = reactive({
 })
 const pending = ref(false)
 const errorMessage = ref('')
+const { showNotification } = useAppNotification()
+
+watch(errorMessage, (message) => {
+  if (message) showNotification(message, 'error')
+}, { flush: 'sync' })
 
 async function submit() {
   if (pending.value) return
@@ -58,9 +64,6 @@ async function submit() {
           <Textarea id="activity-blocker-note" v-model="form.blocker_note" rows="3" />
         </div>
 
-        <p v-if="errorMessage" role="alert" class="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
-          {{ errorMessage }}
-        </p>
         <DialogFooter>
           <Button type="button" variant="outline" class="rounded-full" @click="open = false">Batal</Button>
           <Button type="submit" class="rounded-full bg-[#223A5E] hover:bg-[#355982]" :disabled="pending">

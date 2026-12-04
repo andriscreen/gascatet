@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ClipboardCopy, Download, FileBarChart, TrendingUp } from '@lucide/vue'
+import { useAppNotification } from '~/composables/useAppNotification'
 import { formatDate, formatShortDuration } from '~/utils/activity'
 
-const { activities, errorMessage, getElapsedSeconds, profile, serverNow, today } = useActivityTimer()
-const { categoryBreakdown, countScheduledWorkdays, exportRows, toCsv, toStandupText } = useReports()
+const { activities, getElapsedSeconds, profile, serverNow, today } = useActivityTimer()
+const { categoryBreakdown, countScheduledWorkdays, exportRows, toStandupText } = useReports()
 type ReportPeriod = 'day' | 'week' | 'month' | 'custom'
 const period = ref<ReportPeriod>('day')
 const periodOptions: Array<{ value: ReportPeriod; label: string }> = [
@@ -16,6 +17,18 @@ const customStart = ref(today.value)
 const customEnd = ref(today.value)
 const actionMessage = ref('')
 const actionError = ref('')
+const { showNotification } = useAppNotification()
+const invalidCustomRange = computed(() => period.value === 'custom' && customEnd.value < customStart.value)
+
+watch([period, customStart, customEnd], () => {
+  if (invalidCustomRange.value) showNotification('Tanggal akhir harus sama atau setelah tanggal awal.', 'error')
+})
+watch(actionMessage, (message) => {
+  if (message) showNotification(message, 'success')
+}, { flush: 'sync' })
+watch(actionError, (message) => {
+  if (message) showNotification(message, 'error')
+}, { flush: 'sync' })
 
 function localDateKey(date: Date) {
   const offset = date.getTimezoneOffset() * 60_000
@@ -109,15 +122,6 @@ function downloadFile(blob: Blob, filename: string) {
 
 function setPeriod(value: ReportPeriod) {
   period.value = value
-}
-
-function downloadCsv() {
-  actionError.value = ''
-  actionMessage.value = ''
-
-  const blob = new Blob([`\uFEFF${toCsv(reportActivities.value, serverNow.value, periodLabel.value, timeSummary.value)}`], { type: 'text/csv;charset=utf-8' })
-  downloadFile(blob, `gascatet-rekap-${rangeStart.value}-${rangeEnd.value}.csv`)
-  actionMessage.value = 'Laporan CSV berhasil diunduh.'
 }
 
 async function downloadExcel() {
@@ -294,7 +298,7 @@ async function downloadExcel() {
     actionMessage.value = 'Laporan Excel berhasil diunduh.'
   } catch (error) {
     console.error('[reports] Failed to generate Excel report', error)
-    actionError.value = 'Laporan Excel belum berhasil dibuat. Coba unduh CSV.'
+    actionError.value = 'Laporan Excel belum berhasil dibuat. Periksa kembali lalu coba unduh.'
   }
 }
 
@@ -306,7 +310,7 @@ async function copyStandup() {
     await navigator.clipboard.writeText(toStandupText(reportActivities.value, periodLabel.value))
     actionMessage.value = 'Rekap berhasil disalin.'
   } catch {
-    actionError.value = 'Clipboard tidak tersedia di browser ini. Coba unduh CSV.'
+    actionError.value = 'Clipboard tidak tersedia. Izinkan akses clipboard lalu coba lagi.'
   }
 }
 
@@ -328,9 +332,6 @@ async function copyStandup() {
         <Button class="rounded-full bg-[#223A5E] hover:bg-[#355982]" @click="downloadExcel">
           <Download class="size-4" />
           Unduh Excel
-        </Button>
-        <Button variant="outline" class="rounded-full border-[#D0E1F2] bg-white text-[#355982]" @click="downloadCsv">
-          CSV
         </Button>
       </div>
     </header>
@@ -358,14 +359,6 @@ async function copyStandup() {
         <Input id="report-end" v-model="customEnd" type="date" />
       </div>
     </div>
-    <p v-if="period === 'custom' && customEnd < customStart" role="alert" class="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
-      Tanggal akhir harus sama atau setelah tanggal awal.
-    </p>
-
-    <p v-if="errorMessage" role="alert" class="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{{ errorMessage }}</p>
-    <p v-if="actionMessage" role="status" class="rounded-2xl bg-[#E6F0FA] px-4 py-3 text-sm text-[#223A5E]">{{ actionMessage }}</p>
-    <p v-if="actionError" role="alert" class="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{{ actionError }}</p>
-
     <Card v-if="hasWorkSchedule && profile" class="rounded-3xl border-[#D0E1F2] bg-white shadow-sm">
       <CardHeader class="pb-3">
         <CardTitle class="text-base text-[#223A5E]">Pembagian waktu kerja</CardTitle>

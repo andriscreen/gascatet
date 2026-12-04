@@ -23,17 +23,6 @@ export interface ReportExportRow {
   blockerNote: string
 }
 
-export interface WorkTimeSummary {
-  scheduledWorkdayCount: number
-  scheduledWorkSeconds: number
-  recordedActivitySeconds: number
-  supportAndBreakSeconds: number
-  scheduledBreakSeconds: number
-  recordedActivityPercentage: number
-  supportAndBreakPercentage: number
-  overtimeSeconds: number
-}
-
 export function countScheduledWorkdays(startDate: string, endDate: string, workDays: number[]) {
   const start = new Date(`${startDate}T00:00:00Z`)
   const end = new Date(`${endDate}T00:00:00Z`)
@@ -50,18 +39,6 @@ export function countScheduledWorkdays(startDate: string, endDate: string, workD
   }
 
   return count
-}
-
-function formatDurationLabel(seconds: number) {
-  const total = Math.max(0, Math.floor(seconds))
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor((total % 3600) / 60)
-  const remainder = total % 60
-  const parts: string[] = []
-  if (hours) parts.push(`${hours} jam`)
-  if (minutes) parts.push(`${minutes} menit`)
-  if (remainder || !parts.length) parts.push(`${remainder} detik`)
-  return parts.join(' ')
 }
 
 export function useReports() {
@@ -131,103 +108,6 @@ export function useReports() {
       .sort((a, b) => b.seconds - a.seconds)
   }
 
-  function toCsv(
-    activities: ActivityWithSessions[],
-    currentTime: number,
-    periodLabel: string,
-    timeSummary: WorkTimeSummary
-  ) {
-    const formatDate = (date: Date) => new Intl.DateTimeFormat('id-ID', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    }).format(date)
-    const formatTime = (date: Date) => new Intl.DateTimeFormat('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23'
-    }).format(date)
-    const recordedActivitySeconds = Math.min(
-      timeSummary.recordedActivitySeconds,
-      timeSummary.scheduledWorkSeconds
-    )
-    const completedCount = activities.filter((activity) => activity.status === 'done').length
-    const inProgressCount = activities.filter((activity) => activity.status === 'in_progress').length
-    const onHoldCount = activities.filter((activity) => activity.status === 'on_hold').length
-    const rows = [
-      ['GasCatet - Rekap Aktivitas'],
-      ['Part of Andri Digital'],
-      ['Periode laporan', periodLabel],
-      [],
-      ['RINGKASAN LAPORAN'],
-      ['Metrik', 'Nilai', 'Persentase'],
-      ['Hari kerja terjadwal', timeSummary.scheduledWorkdayCount.toString(), ''],
-      ['Jam kerja efektif terjadwal', formatDurationLabel(timeSummary.scheduledWorkSeconds), ''],
-      [
-        'Aktivitas tercatat',
-        formatDurationLabel(recordedActivitySeconds),
-        `${timeSummary.recordedActivityPercentage}%`
-      ],
-      [
-        'Waktu Pendukung & Jeda (estimasi)',
-        formatDurationLabel(timeSummary.supportAndBreakSeconds),
-        `${timeSummary.supportAndBreakPercentage}%`
-      ],
-      ['Istirahat terjadwal (di luar jam kerja)', formatDurationLabel(timeSummary.scheduledBreakSeconds), ''],
-      ...(timeSummary.overtimeSeconds
-        ? [['Aktivitas tercatat melebihi jadwal', formatDurationLabel(timeSummary.overtimeSeconds), '']]
-        : []),
-      ['Catatan', 'Persentase memakai jadwal kerja di profil. Waktu Pendukung & Jeda adalah estimasi dan dapat mencakup briefing, koordinasi, persiapan, pemulihan, serta kebutuhan pribadi. Pencatatan bersifat opsional.'],
-      [],
-      [`${completedCount} aktivitas selesai · ${inProgressCount} sedang berjalan · ${onHoldCount} tertunda`],
-      [],
-      [
-        'Tanggal',
-        'Aktivitas',
-        'Kategori',
-        'Area',
-        'Status',
-        'Output',
-        'Sesi ke-',
-        'Mulai pukul',
-        'Selesai pukul',
-        'Durasi sesi',
-        'Total durasi aktivitas',
-        'Catatan',
-        'Kendala'
-      ]
-    ]
-
-    for (const item of exportRows(activities, currentTime)) {
-      rows.push([
-        formatDate(item.activityDate),
-        item.title,
-        item.category,
-        item.area,
-        item.status,
-        item.output,
-        item.sessionNumber?.toString() ?? '',
-        item.startedAt ? formatTime(item.startedAt) : '',
-        item.endedAt ? formatTime(item.endedAt) : item.startedAt ? 'Masih berjalan' : '',
-        formatDurationLabel(item.durationSeconds),
-        formatDurationLabel(item.totalDurationSeconds),
-        item.notes,
-        item.blockerNote
-      ])
-    }
-
-    const encodeField = (field: string) => {
-      const safeField = /^[\t\r\n ]*[=+\-@]/.test(field) ? `'${field}` : field
-      return `"${safeField.replaceAll('"', '""')}"`
-    }
-
-    return [
-      'sep=;',
-      ...rows.map((row) => row.map(encodeField).join(';'))
-    ].join('\r\n')
-  }
-
   function toStandupText(activities: ActivityWithSessions[], dateLabel: string) {
     const completed = activities.filter((activity) => activity.status === 'done')
     const lines = [`Rekap aktivitas — ${dateLabel}`, '']
@@ -246,5 +126,5 @@ export function useReports() {
     return lines.join('\n')
   }
 
-  return { categoryBreakdown, countScheduledWorkdays, exportRows, toCsv, toStandupText }
+  return { categoryBreakdown, countScheduledWorkdays, exportRows, toStandupText }
 }

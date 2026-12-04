@@ -5,7 +5,7 @@ create or replace function public.add_manual_activity(
   p_started_at timestamptz,
   p_ended_at timestamptz,
   p_quantity integer default null,
-  p_unit text default 'paket',
+  p_unit text default 'sesi',
   p_notes text default '',
   p_blocker_note text default '',
   p_activity_date date default null
@@ -67,7 +67,7 @@ begin
     p_category,
     coalesce(nullif(btrim(p_target_area), ''), 'Gudang'),
     p_quantity,
-    coalesce(nullif(btrim(p_unit), ''), 'paket'),
+    coalesce(nullif(btrim(p_unit), ''), 'sesi'),
     'done',
     coalesce(p_notes, ''),
     coalesce(p_blocker_note, ''),

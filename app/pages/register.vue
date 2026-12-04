@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowRight, Eye, EyeOff, LoaderCircle } from '@lucide/vue'
+import { useAppNotification } from '~/composables/useAppNotification'
 
 definePageMeta({ layout: 'auth' })
 
@@ -11,6 +12,15 @@ const passwordVisible = ref(false)
 const pending = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+const { showNotification } = useAppNotification()
+
+watch(errorMessage, (message) => {
+  if (message) showNotification(message, 'error')
+}, { flush: 'sync' })
+
+watch(successMessage, (message) => {
+  if (message) showNotification(message, 'success')
+}, { flush: 'sync' })
 
 function getSignupErrorMessage(error: { message: string; code?: string; status?: number }) {
   const message = error.message.toLowerCase()
@@ -128,12 +138,6 @@ async function submit() {
           </div>
         </div>
 
-        <p v-if="errorMessage" role="alert" class="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
-          {{ errorMessage }}
-        </p>
-        <p v-if="successMessage" role="status" class="rounded-xl bg-[#E6F0FA] px-3 py-2 text-sm text-[#223A5E]">
-          {{ successMessage }}
-        </p>
           <Button
             type="submit"
             class="h-11 w-full rounded-full bg-white text-[#223A5E] hover:bg-[#F3F8FD] border border-[#D0E1F2] transition-colors"

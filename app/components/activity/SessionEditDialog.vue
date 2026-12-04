@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ActivityCategory, ActivitySession, ActivityWithSessions, Database } from '~/types/database'
 import { activityCategories } from '~/utils/activity'
+import { useAppNotification } from '~/composables/useAppNotification'
 
 const props = defineProps<{
   mode: 'manual' | 'edit'
@@ -23,12 +24,17 @@ const form = reactive({
   started_at: '',
   ended_at: '',
   quantity: '',
-  unit: 'paket',
+  unit: 'sesi',
   notes: '',
   blocker_note: ''
 })
 const pending = ref(false)
 const errorMessage = ref('')
+const { showNotification } = useAppNotification()
+
+watch(errorMessage, (message) => {
+  if (message) showNotification(message, 'error')
+}, { flush: 'sync' })
 
 watch(open, (isOpen) => {
   if (!isOpen) return
@@ -48,7 +54,7 @@ watch(open, (isOpen) => {
   form.started_at = toLocalInput(start)
   form.ended_at = toLocalInput(end)
   form.quantity = ''
-  form.unit = 'paket'
+  form.unit = 'sesi'
   form.notes = ''
   form.blocker_note = ''
 })
@@ -96,7 +102,7 @@ async function submit() {
           p_started_at: startedAt.toISOString(),
           p_ended_at: endedAt.toISOString(),
           p_quantity: form.quantity ? Number(form.quantity) : null,
-          p_unit: form.unit.trim() || 'paket',
+          p_unit: form.unit.trim() || 'sesi',
           p_notes: form.notes.trim(),
           p_blocker_note: form.blocker_note.trim(),
           p_activity_date: form.started_at.slice(0, 10)
@@ -180,9 +186,6 @@ async function submit() {
           </div>
         </div>
 
-        <p v-if="errorMessage" role="alert" class="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
-          {{ errorMessage }}
-        </p>
         <DialogFooter>
           <Button type="button" variant="outline" class="rounded-full" @click="open = false">Batal</Button>
           <Button type="submit" class="rounded-full bg-[#223A5E] hover:bg-[#355982]" :disabled="pending">

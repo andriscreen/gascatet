@@ -161,7 +161,8 @@ export function useActivityTimer() {
     try {
       const result = await request()
       if (result.error) throw new Error(result.error.message)
-      return await refresh()
+      void refresh()
+      return true
     } catch (error) {
       errorMessage.value = messageFromError(error)
       return false
@@ -181,7 +182,7 @@ export function useActivityTimer() {
       p_category: draft.category,
       p_target_area: draft.target_area,
       p_quantity: draft.quantity ?? null,
-      p_unit: draft.unit ?? 'paket',
+      p_unit: draft.unit ?? 'sesi',
       p_preset_id: draft.preset_id ?? null,
       p_activity_date: today.value
     }))
@@ -221,7 +222,7 @@ export function useActivityTimer() {
       p_started_at: input.started_at,
       p_ended_at: input.ended_at,
       p_quantity: input.quantity ?? null,
-      p_unit: input.unit ?? 'paket',
+      p_unit: input.unit ?? 'sesi',
       p_notes: input.notes ?? '',
       p_blocker_note: input.blocker_note ?? '',
       p_activity_date: input.started_at.slice(0, 10)

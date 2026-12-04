@@ -118,7 +118,7 @@ The UI must look native on **Mobile (< 768px)**, **Tablet (768px – 1024px)**, 
 - **Category Breakdown:** Visual horizontal progress bars / donut summary in `#223A5E` – `#9FC0E3` shades showing total minutes/hours and percentage per category (e.g., APD vs ATK vs Terima Barang) + average duration per task type.
 - **Export Actions:**
   - **1-Click Copy WhatsApp / Standup Text:** Formats date, completed tasks, exact durations, output quantities, and blockers into clean copy-pasteable text.
-  - **Download CSV / Excel-compatible report** with full activity and session details.
+  - **Download Excel report (.xlsx)** with full activity and session details.
 
 ### E. Preset & Profil (`/settings`)
 - Manage custom `activity_presets` (add, edit, reorder, delete preset buttons for Quick Access).
@@ -131,7 +131,7 @@ The UI must look native on **Mobile (< 768px)**, **Tablet (768px – 1024px)**, 
 Generate clean, modular TypeScript files following this structure:
 - `types/database.ts` — Strong TypeScript interfaces for `Profile`, `ActivityPreset`, `Activity`, `ActivitySession`, and `ActivityWithSessions`.
 - `composables/useActivityTimer.ts` — Core state machine handling `startActivity()`, `pauseActivity()`, `resumeActivity()`, `switchActivity()`, `completeActivity()`, `updateSessionTime()`, and live `now` ticker.
-- `composables/useReports.ts` — Aggregations by category, daily totals, average task benchmarks, CSV generator, and WhatsApp text formatter.
+- `composables/useReports.ts` — Aggregations by category, daily totals, average task benchmarks, Excel report data, and WhatsApp text formatter.
 - `components/layout/AppNavigation.vue` — Responsive switcher (Floating Navy Pill on mobile `< md`, Fixed Sidebar on desktop `>= lg`).
 - `components/timer/HeroTimerCard.vue` — Deep navy `#223A5E` active timer card with large touch controls.
 - `components/timer/QuickPresetGrid.vue` — Circular icon quick-start buttons.

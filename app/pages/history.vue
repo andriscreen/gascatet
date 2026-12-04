@@ -2,13 +2,13 @@
 import { CalendarDays, Clock3, Plus, Search, SlidersHorizontal } from '@lucide/vue'
 import ActivityCard from '~/components/activity/ActivityCard.vue'
 import SessionEditDialog from '~/components/activity/SessionEditDialog.vue'
+import { useAppNotification } from '~/composables/useAppNotification'
 import type { ActivityCategory, ActivityStatus, ActivityWithSessions, Database } from '~/types/database'
 import { activityCategories, formatDate } from '~/utils/activity'
 
 const supabase = useSupabaseClient<Database>()
 const {
   activities,
-  errorMessage,
   getElapsedSeconds,
   loading,
   refresh,
@@ -24,8 +24,15 @@ const manualDialogOpen = ref(false)
 const activityToDelete = ref<ActivityWithSessions | null>(null)
 const deletePending = ref(false)
 const deleteErrorMessage = ref('')
+const { showNotification } = useAppNotification()
 const categoryOptions: Array<ActivityCategory | 'Semua'> = ['Semua', ...activityCategories]
 const invalidDateRange = computed(() => selectedEndDate.value < selectedDate.value)
+watch([selectedDate, selectedEndDate], () => {
+  if (invalidDateRange.value) showNotification('Tanggal akhir harus sama atau setelah tanggal awal.', 'error')
+})
+watch(deleteErrorMessage, (message) => {
+  if (message) showNotification(message, 'error')
+}, { flush: 'sync' })
 const deleteDialogOpen = computed({
   get: () => activityToDelete.value !== null,
   set: (open) => {
@@ -107,13 +114,6 @@ function chooseCategory(category: ActivityCategory | 'Semua') {
         Catat manual
       </Button>
     </header>
-
-    <p v-if="errorMessage" role="alert" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-      {{ errorMessage }}
-    </p>
-    <p v-if="invalidDateRange" role="alert" class="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
-      Tanggal akhir harus sama atau setelah tanggal awal.
-    </p>
 
     <Card class="rounded-3xl border-[#D0E1F2] bg-white shadow-sm">
       <CardContent class="space-y-5 p-4 sm:p-6">
@@ -210,10 +210,6 @@ function chooseCategory(category: ActivityCategory | 'Semua') {
             Aktivitas <span class="font-semibold">{{ activityToDelete?.title }}</span> beserta seluruh sesi waktunya akan dihapus permanen. Preset tersimpan tetap aman.
           </DialogDescription>
         </DialogHeader>
-
-        <p v-if="deleteErrorMessage" role="alert" class="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
-          {{ deleteErrorMessage }}
-        </p>
 
         <DialogFooter>
           <Button

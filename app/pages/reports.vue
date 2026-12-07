@@ -120,6 +120,18 @@ function downloadFile(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
+function toExcelLocalDateTime(value: Date) {
+  return new Date(Date.UTC(
+    value.getFullYear(),
+    value.getMonth(),
+    value.getDate(),
+    value.getHours(),
+    value.getMinutes(),
+    value.getSeconds(),
+    value.getMilliseconds()
+  ))
+}
+
 function setPeriod(value: ReportPeriod) {
   period.value = value
 }
@@ -256,8 +268,12 @@ async function downloadExcel() {
         item.status,
         item.output,
         item.sessionNumber,
-        item.startedAt,
-        item.endedAt ?? (item.startedAt ? 'Masih berjalan' : ''),
+        item.startedAt ? toExcelLocalDateTime(item.startedAt) : null,
+        item.endedAt
+          ? toExcelLocalDateTime(item.endedAt)
+          : item.startedAt
+            ? 'Masih berjalan'
+            : '',
         item.durationSeconds / 86400,
         item.totalDurationSeconds / 86400,
         item.notes,
@@ -294,7 +310,7 @@ async function downloadExcel() {
     const blob = new Blob([buffer], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     })
-    downloadFile(blob, `gascatet-rekap-${rangeStart.value}-${rangeEnd.value}.xlsx`)
+    downloadFile(blob, `gascatet-rekap-${rangeStart.value}-${rangeEnd.value}-by-andri-digital.xlsx`)
     actionMessage.value = 'Laporan Excel berhasil diunduh.'
   } catch (error) {
     console.error('[reports] Failed to generate Excel report', error)

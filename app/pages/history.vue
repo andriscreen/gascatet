@@ -9,6 +9,8 @@ import { activityCategories, formatDate } from '~/utils/activity'
 const supabase = useSupabaseClient<Database>()
 const {
   activities,
+  busy,
+  completeActivity,
   getElapsedSeconds,
   loading,
   refresh,
@@ -102,6 +104,13 @@ function chooseCategory(category: ActivityCategory | 'Semua') {
 
 function notifyResumeOnDashboard() {
   showNotification('Melanjutkan aktivitas yang tertunda hanya bisa dilakukan di halaman Dashboard.', 'info')
+}
+
+async function completeFromHistory(activity: ActivityWithSessions) {
+  const success = await completeActivity(activity.id)
+  if (success) {
+    showNotification(`Aktivitas "${activity.title}" ditandai selesai.`, 'success')
+  }
 }
 </script>
 
@@ -197,9 +206,11 @@ function notifyResumeOnDashboard() {
         :key="activity.id"
         :activity="activity"
         :elapsed-seconds="getElapsedSeconds(activity)"
+        :busy="busy"
         :editable="true"
         :deletable="true"
         @resume="notifyResumeOnDashboard"
+        @complete="completeFromHistory(activity)"
         @updated="onManualSaved"
         @delete="requestDelete"
       />

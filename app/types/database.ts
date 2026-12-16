@@ -7,9 +7,12 @@ export type ActivityCategory =
   | 'Stock Opname'
   | 'Lainnya'
 
+export type AppRole = 'user' | 'spv'
+
 export type Profile = {
   id: string
   full_name: string
+  role: AppRole
   role_title: string
   work_area: string
   scheduled_work_minutes: number

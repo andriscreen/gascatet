@@ -1,17 +1,31 @@
 <script setup lang="ts">
-import { ChartNoAxesColumnIncreasing, Clock3, House, LogOut, Settings2 } from '@lucide/vue'
+import { Activity, ChartNoAxesColumnIncreasing, Clock3, House, LogOut, Settings2 } from '@lucide/vue'
 
 const route = useRoute()
 const supabase = useSupabaseClient()
 const user = useSupabaseUser()
+const { profile } = useActivityTimer()
 const signOutError = ref('')
 
-const links = [
-  { label: 'Hari ini', mobileLabel: 'Hari ini', to: '/', icon: House },
-  { label: 'Riwayat', mobileLabel: 'Riwayat', to: '/history', icon: Clock3 },
-  { label: 'Rekap', mobileLabel: 'Rekap', to: '/reports', icon: ChartNoAxesColumnIncreasing },
-  { label: 'Preset & Profil', mobileLabel: 'Profil', to: '/settings', icon: Settings2 }
-]
+const links = computed(() => {
+  const baseLinks = [
+    { label: 'Hari ini', mobileLabel: 'Hari ini', to: '/', icon: House },
+    { label: 'Riwayat', mobileLabel: 'Riwayat', to: '/history', icon: Clock3 },
+    { label: 'Rekap', mobileLabel: 'Rekap', to: '/reports', icon: ChartNoAxesColumnIncreasing },
+    { label: 'Preset & Profil', mobileLabel: 'Profil', to: '/settings', icon: Settings2 }
+  ]
+
+  if (profile.value?.role === 'spv') {
+    baseLinks.splice(1, 0, {
+      label: 'Pantauan',
+      mobileLabel: 'Pantau',
+      to: '/supervisor',
+      icon: Activity
+    })
+  }
+
+  return baseLinks
+})
 
 function isActive(path: string) {
   return route.path === path

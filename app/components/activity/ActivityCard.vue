@@ -13,7 +13,12 @@ const props = defineProps<{
   deletable?: boolean
 }>()
 
-const emit = defineEmits<{ resume: []; updated: []; delete: [activity: ActivityWithSessions] }>()
+const emit = defineEmits<{
+  resume: []
+  complete: []
+  updated: []
+  delete: [activity: ActivityWithSessions]
+}>()
 const notesDialogOpen = ref(false)
 const sessions = computed(() =>
   [...props.activity.activity_sessions].sort((a, b) =>
@@ -128,16 +133,26 @@ function sessionDuration(startedAt: string, endedAt: string | null, seconds: num
           </Button>
         </div>
 
-        <Button
-          v-if="activity.status === 'on_hold'"
-          size="sm"
-          class="h-9 shrink-0 rounded-full bg-[#355982] px-4 hover:bg-[#223A5E]"
-          :disabled="busy"
-          @click="emit('resume')"
-        >
-          <RotateCcw class="size-3.5" />
-          Lanjutkan
-        </Button>
+        <div v-if="activity.status === 'on_hold'" class="flex shrink-0 flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            class="h-9 shrink-0 rounded-full bg-[#5B9E7A] px-4 hover:bg-[#4A8766]"
+            :disabled="busy"
+            @click="emit('complete')"
+          >
+            <Check class="size-3.5" />
+            Selesai
+          </Button>
+          <Button
+            size="sm"
+            class="h-9 shrink-0 rounded-full bg-[#355982] px-4 hover:bg-[#223A5E]"
+            :disabled="busy"
+            @click="emit('resume')"
+          >
+            <RotateCcw class="size-3.5" />
+            Lanjutkan
+          </Button>
+        </div>
       </div>
     </CardContent>
   </Card>

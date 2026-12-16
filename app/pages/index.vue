@@ -357,6 +357,7 @@ async function completeCurrent() {
               :elapsed-seconds="getElapsedSeconds(activity)"
               :busy="busy"
               @resume="resumeActivity(activity.id)"
+              @complete="completeActivity(activity.id)"
             />
           </CardContent>
         </Card>
@@ -385,6 +386,7 @@ async function completeCurrent() {
               :elapsed-seconds="getElapsedSeconds(activity)"
               :busy="busy"
               @resume="resumeActivity(activity.id)"
+              @complete="completeActivity(activity.id)"
             />
           </CardContent>
         </Card>

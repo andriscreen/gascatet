@@ -26,7 +26,7 @@ async function submit() {
 
   pending.value = true
   try {
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: email.value.trim(),
       password: password.value
     })
@@ -38,7 +38,13 @@ async function submit() {
       return
     }
 
-    await navigateTo('/')
+    const { data: profileData } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', data.user.id)
+      .maybeSingle()
+
+    await navigateTo(profileData?.role === 'spv' ? '/supervisor' : '/')
   } catch {
     errorMessage.value = 'Koneksi terputus. Periksa jaringan lalu coba lagi.'
   } finally {

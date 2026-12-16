@@ -1,4 +1,4 @@
-export type AppNotificationType = 'error' | 'success'
+export type AppNotificationType = 'error' | 'success' | 'info'
 
 export interface AppNotification {
   type: AppNotificationType

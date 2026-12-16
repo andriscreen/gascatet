@@ -5,7 +5,10 @@ import type {
   ActivityStatus,
   ActivityWithSessions,
   Database,
-  Profile
+  Profile,
+  WorkScheduleException,
+  WorkScheduleExceptionKind,
+  WorkSchedulePeriod
 } from '~/types/database'
 
 interface ActivityDraft {
@@ -31,13 +34,28 @@ function messageFromError(error: unknown) {
   return 'Terjadi kesalahan yang tidak diketahui.'
 }
 
+let channelSequence = 0
+const activityTimerInstances = new WeakMap<object, ReturnType<typeof createActivityTimer>>()
+
 export function useActivityTimer() {
+  const nuxtApp = useNuxtApp()
+  const existing = activityTimerInstances.get(nuxtApp)
+  if (existing) return existing
+
+  const timer = createActivityTimer()
+  activityTimerInstances.set(nuxtApp, timer)
+  return timer
+}
+
+function createActivityTimer() {
   const supabase = useSupabaseClient<Database>()
   const user = useSupabaseUser()
   const userId = computed(() => user.value?.sub ?? null)
   const activities = useState<ActivityWithSessions[]>('activity-timer-activities', () => [])
   const presets = useState<ActivityPreset[]>('activity-timer-presets', () => [])
   const profile = useState<Profile | null>('activity-timer-profile', () => null)
+  const workSchedulePeriods = useState<WorkSchedulePeriod[]>('activity-timer-work-schedule-periods', () => [])
+  const workScheduleExceptions = useState<WorkScheduleException[]>('activity-timer-work-schedule-exceptions', () => [])
   const now = useState<number>('activity-timer-now', () => Date.now())
   const serverClockOffset = useState<number>('activity-timer-server-clock-offset', () => 0)
   const loading = useState('activity-timer-loading', () => false)
@@ -93,7 +111,7 @@ export function useActivityTimer() {
         }
       })()
 
-      const [activityResult, presetResult, profileResult, clockResult] = await Promise.all([
+      const [activityResult, presetResult, profileResult, clockResult, schedulePeriodResult, scheduleExceptionResult] = await Promise.all([
         supabase
           .from('activities')
           .select('*, activity_sessions(*)')
@@ -111,7 +129,17 @@ export function useActivityTimer() {
           .select('*')
           .eq('id', currentUserId)
           .maybeSingle(),
-        serverTimeRequest
+        serverTimeRequest,
+        supabase
+          .from('work_schedule_periods')
+          .select('*')
+          .eq('user_id', currentUserId)
+          .order('effective_from', { ascending: false }),
+        supabase
+          .from('work_schedule_exceptions')
+          .select('*')
+          .eq('user_id', currentUserId)
+          .order('exception_date', { ascending: false })
       ])
 
       if (activityResult.error) {
@@ -126,6 +154,12 @@ export function useActivityTimer() {
       if (profileResult.error) {
         throw new Error(`Gagal memuat profil: ${profileResult.error.message}`)
       }
+      if (schedulePeriodResult.error) {
+        throw new Error(`Gagal memuat jadwal kerja: ${schedulePeriodResult.error.message}`)
+      }
+      if (scheduleExceptionResult.error) {
+        throw new Error(`Gagal memuat pengecualian hari: ${scheduleExceptionResult.error.message}`)
+      }
 
       const serverTimestamp = Date.parse(clockResult.data)
       if (!Number.isFinite(serverTimestamp)) {
@@ -139,6 +173,8 @@ export function useActivityTimer() {
       activities.value = activityResult.data
       presets.value = presetResult.data
       profile.value = profileResult.data
+      workSchedulePeriods.value = schedulePeriodResult.data
+      workScheduleExceptions.value = scheduleExceptionResult.data
       return true
     } catch (error) {
       if (userId.value === currentUserId && requestId === refreshRequestId) {
@@ -238,10 +274,7 @@ export function useActivityTimer() {
     }))
   }
 
-  async function saveProfile(input: Pick<
-    Profile,
-    'full_name' | 'role_title' | 'work_area' | 'scheduled_work_minutes' | 'scheduled_break_minutes' | 'work_days'
-  >) {
+  async function saveProfile(input: Pick<Profile, 'full_name' | 'role_title' | 'work_area'>) {
     const currentUserId = userId.value
     if (!currentUserId || busy.value) return false
 
@@ -260,6 +293,49 @@ export function useActivityTimer() {
     } finally {
       busy.value = false
     }
+  }
+
+  function saveWorkSchedule(input: {
+    effective_from: string
+    scheduled_break_minutes: number
+    weekday_work_minutes: number[]
+  }) {
+    return runMutation(() => supabase.rpc('save_work_schedule', {
+      p_effective_from: input.effective_from,
+      p_scheduled_break_minutes: input.scheduled_break_minutes,
+      p_weekday_minutes: input.weekday_work_minutes
+    }))
+  }
+
+  function deleteWorkSchedulePeriod(periodId: string) {
+    return runMutation(() => supabase.rpc('delete_work_schedule_period', {
+      p_period_id: periodId
+    }))
+  }
+
+  function saveWorkScheduleException(input: {
+    exception_date: string
+    kind: WorkScheduleExceptionKind
+    scheduled_work_minutes: number
+    scheduled_break_minutes: number
+    note: string
+  }) {
+    const currentUserId = userId.value
+    if (!currentUserId || busy.value) return Promise.resolve(false)
+
+    return runMutation(() => supabase
+      .from('work_schedule_exceptions')
+      .upsert({
+        user_id: currentUserId,
+        ...input
+      }, { onConflict: 'user_id,exception_date' }))
+  }
+
+  function deleteWorkScheduleException(exceptionId: string) {
+    return runMutation(() => supabase
+      .from('work_schedule_exceptions')
+      .delete()
+      .eq('id', exceptionId))
   }
 
   async function createPreset(input: Pick<ActivityPreset, 'title' | 'category' | 'default_area' | 'default_unit' | 'icon'>) {
@@ -360,14 +436,17 @@ export function useActivityTimer() {
       activities.value = []
       presets.value = []
       profile.value = null
+      workSchedulePeriods.value = []
+      workScheduleExceptions.value = []
       loading.value = false
       errorMessage.value = ''
       return
     }
 
     void refresh()
+    channelSequence += 1
     channel = supabase
-      .channel(`activity-feed-${currentUserId}`)
+      .channel(`activity-feed-${currentUserId}-${channelSequence}`)
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
@@ -411,6 +490,8 @@ export function useActivityTimer() {
     activities,
     presets,
     profile,
+    workSchedulePeriods,
+    workScheduleExceptions,
     now,
     serverNow,
     today,
@@ -432,6 +513,10 @@ export function useActivityTimer() {
     addManualActivity,
     updateSessionTime,
     saveProfile,
+    saveWorkSchedule,
+    deleteWorkSchedulePeriod,
+    saveWorkScheduleException,
+    deleteWorkScheduleException,
     createPreset,
     updatePreset,
     movePreset,

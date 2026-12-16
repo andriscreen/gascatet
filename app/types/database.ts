@@ -34,6 +34,32 @@ export type ActivityPreset = {
   updated_at: string
 }
 
+export type WorkSchedulePeriod = {
+  id: string
+  user_id: string
+  effective_from: string
+  scheduled_work_minutes: number
+  scheduled_break_minutes: number
+  work_days: number[]
+  weekday_work_minutes: number[]
+  created_at: string
+  updated_at: string
+}
+
+export type WorkScheduleExceptionKind = 'leave' | 'holiday' | 'custom'
+
+export type WorkScheduleException = {
+  id: string
+  user_id: string
+  exception_date: string
+  kind: WorkScheduleExceptionKind
+  scheduled_work_minutes: number
+  scheduled_break_minutes: number
+  note: string
+  created_at: string
+  updated_at: string
+}
+
 export type Activity = {
   id: string
   user_id: string
@@ -94,6 +120,16 @@ export interface Database {
   public: {
     Tables: {
       profiles: Table<Profile, Partial<Profile> & Pick<Profile, 'id'>, Partial<Profile>>
+      work_schedule_periods: Table<
+        WorkSchedulePeriod,
+        Partial<WorkSchedulePeriod> & Pick<WorkSchedulePeriod, 'user_id' | 'effective_from'>,
+        Partial<WorkSchedulePeriod>
+      >
+      work_schedule_exceptions: Table<
+        WorkScheduleException,
+        Partial<WorkScheduleException> & Pick<WorkScheduleException, 'user_id' | 'exception_date' | 'kind'>,
+        Partial<WorkScheduleException>
+      >
       activity_presets: Table<
         ActivityPreset,
         Partial<ActivityPreset> & Pick<ActivityPreset, 'user_id' | 'title'>,
@@ -183,6 +219,18 @@ export interface Database {
       }
       reorder_activity_preset: {
         Args: { p_preset_id: string; p_direction: 'up' | 'down' }
+        Returns: undefined
+      }
+      save_work_schedule: {
+        Args: {
+          p_effective_from: string
+          p_scheduled_break_minutes: number
+          p_weekday_minutes: number[]
+        }
+        Returns: undefined
+      }
+      delete_work_schedule_period: {
+        Args: { p_period_id: string }
         Returns: undefined
       }
     }

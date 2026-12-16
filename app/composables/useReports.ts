@@ -1,10 +1,23 @@
-import type { ActivityCategory, ActivityWithSessions } from '~/types/database'
+import type {
+  ActivityCategory,
+  ActivityWithSessions,
+  Profile,
+  WorkScheduleException,
+  WorkSchedulePeriod
+} from '~/types/database'
 
 export interface CategoryReport {
   category: ActivityCategory
   seconds: number
   percentage: number
   tasks: number
+}
+
+export interface WorkScheduleSummary {
+  scheduledWorkdayCount: number
+  scheduledWorkSeconds: number
+  scheduledBreakSeconds: number
+  exceptionDayCount: number
 }
 
 export interface ReportExportRow {
@@ -21,6 +34,101 @@ export interface ReportExportRow {
   totalDurationSeconds: number
   notes: string
   blockerNote: string
+}
+
+export function summarizeWorkSchedule(
+  startDate: string,
+  endDate: string,
+  periods: WorkSchedulePeriod[],
+  exceptions: WorkScheduleException[],
+  fallbackProfile?: Pick<
+    Profile,
+    'scheduled_work_minutes' | 'scheduled_break_minutes' | 'work_days'
+  > | null
+): WorkScheduleSummary {
+  const start = new Date(`${startDate}T00:00:00Z`)
+  const end = new Date(`${endDate}T00:00:00Z`)
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end < start) {
+    return {
+      scheduledWorkdayCount: 0,
+      scheduledWorkSeconds: 0,
+      scheduledBreakSeconds: 0,
+      exceptionDayCount: 0
+    }
+  }
+
+  const exceptionByDate = new Map(exceptions.map((exception) => [exception.exception_date, exception]))
+  const sortedPeriods = [...periods].sort((a, b) =>
+    a.effective_from.localeCompare(b.effective_from)
+  )
+  const totalDays = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1
+  let scheduledWorkdayCount = 0
+  let scheduledWorkSeconds = 0
+  let scheduledBreakSeconds = 0
+  let exceptionDayCount = 0
+
+  for (let index = 0; index < totalDays; index += 1) {
+    const current = new Date(start.getTime() + index * 86_400_000)
+    const dateKey = current.toISOString().slice(0, 10)
+    const exception = exceptionByDate.get(dateKey)
+
+    if (exception) {
+      exceptionDayCount += 1
+      const workMinutes = Math.max(0, exception.scheduled_work_minutes)
+      const breakMinutes = Math.max(0, exception.scheduled_break_minutes)
+      if (workMinutes > 0) {
+        scheduledWorkdayCount += 1
+        scheduledWorkSeconds += workMinutes * 60
+        scheduledBreakSeconds += breakMinutes * 60
+      }
+      continue
+    }
+
+    let workMinutes = 0
+    let breakMinutes = 0
+    let workDays: number[] = []
+    let weekdayWorkMinutes: number[] | null = null
+
+    if (sortedPeriods.length) {
+      let activePeriod: WorkSchedulePeriod | null = null
+      for (const period of sortedPeriods) {
+        if (period.effective_from <= dateKey) activePeriod = period
+        else break
+      }
+      if (activePeriod) {
+        workMinutes = activePeriod.scheduled_work_minutes
+        breakMinutes = activePeriod.scheduled_break_minutes
+        workDays = activePeriod.work_days
+        if (Array.isArray(activePeriod.weekday_work_minutes) && activePeriod.weekday_work_minutes.length === 7) {
+          weekdayWorkMinutes = activePeriod.weekday_work_minutes
+        }
+      }
+    } else if (fallbackProfile) {
+      workMinutes = fallbackProfile.scheduled_work_minutes
+      breakMinutes = fallbackProfile.scheduled_break_minutes
+      workDays = fallbackProfile.work_days
+    }
+
+    const weekday = current.getUTCDay()
+    const dayMinutes = weekdayWorkMinutes
+      ? Math.max(0, weekdayWorkMinutes[weekday] ?? 0)
+      : workDays.includes(weekday)
+        ? workMinutes
+        : 0
+
+    if (dayMinutes > 0) {
+      scheduledWorkdayCount += 1
+      scheduledWorkSeconds += dayMinutes * 60
+      scheduledBreakSeconds += breakMinutes * 60
+    }
+  }
+
+  return {
+    scheduledWorkdayCount,
+    scheduledWorkSeconds,
+    scheduledBreakSeconds,
+    exceptionDayCount
+  }
 }
 
 export function countScheduledWorkdays(startDate: string, endDate: string, workDays: number[]) {
@@ -126,5 +234,5 @@ export function useReports() {
     return lines.join('\n')
   }
 
-  return { categoryBreakdown, countScheduledWorkdays, exportRows, toStandupText }
+  return { categoryBreakdown, countScheduledWorkdays, exportRows, summarizeWorkSchedule, toStandupText }
 }

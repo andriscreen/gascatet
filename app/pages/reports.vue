@@ -3,8 +3,16 @@ import { ClipboardCopy, Download, FileBarChart, TrendingUp } from '@lucide/vue'
 import { useAppNotification } from '~/composables/useAppNotification'
 import { formatDate, formatShortDuration } from '~/utils/activity'
 
-const { activities, getElapsedSeconds, profile, serverNow, today } = useActivityTimer()
-const { categoryBreakdown, countScheduledWorkdays, exportRows, toStandupText } = useReports()
+const {
+  activities,
+  getElapsedSeconds,
+  profile,
+  serverNow,
+  today,
+  workScheduleExceptions,
+  workSchedulePeriods
+} = useActivityTimer()
+const { categoryBreakdown, exportRows, summarizeWorkSchedule, toStandupText } = useReports()
 type ReportPeriod = 'day' | 'week' | 'month' | 'custom'
 const period = ref<ReportPeriod>('day')
 const periodOptions: Array<{ value: ReportPeriod; label: string }> = [
@@ -62,21 +70,29 @@ const reportActivities = computed(() =>
 )
 const breakdown = computed(() => categoryBreakdown(reportActivities.value))
 const hasWorkSchedule = computed(() => Boolean(
+  workSchedulePeriods.value.length
+  || (
+    profile.value
+    && Array.isArray(profile.value.work_days)
+    && profile.value.work_days.length
+    && Number.isInteger(profile.value.scheduled_work_minutes)
+    && Number.isInteger(profile.value.scheduled_break_minutes)
+  )
+))
+const workScheduleSummary = computed(() => summarizeWorkSchedule(
+  rangeStart.value,
+  scheduleRangeEnd.value,
+  workSchedulePeriods.value,
+  workScheduleExceptions.value,
   profile.value
-  && Array.isArray(profile.value.work_days)
-  && profile.value.work_days.length
-  && Number.isInteger(profile.value.scheduled_work_minutes)
-  && Number.isInteger(profile.value.scheduled_break_minutes)
 ))
 const totalSeconds = computed(() =>
   reportActivities.value.reduce((sum, activity) => sum + activity.total_duration_seconds, 0)
 )
 const timeSummary = computed(() => {
-  const scheduledWorkdayCount = hasWorkSchedule.value && profile.value
-    ? countScheduledWorkdays(rangeStart.value, scheduleRangeEnd.value, profile.value.work_days)
-    : 0
-  const scheduledWorkSeconds = scheduledWorkdayCount * (profile.value?.scheduled_work_minutes ?? 0) * 60
-  const scheduledBreakSeconds = scheduledWorkdayCount * (profile.value?.scheduled_break_minutes ?? 0) * 60
+  const scheduledWorkdayCount = workScheduleSummary.value.scheduledWorkdayCount
+  const scheduledWorkSeconds = workScheduleSummary.value.scheduledWorkSeconds
+  const scheduledBreakSeconds = workScheduleSummary.value.scheduledBreakSeconds
   const recordedActivitySeconds = totalSeconds.value
   const supportAndBreakSeconds = Math.max(0, scheduledWorkSeconds - recordedActivitySeconds)
   const recordedActivityPercentage = scheduledWorkSeconds
@@ -91,7 +107,8 @@ const timeSummary = computed(() => {
     scheduledBreakSeconds,
     recordedActivityPercentage,
     supportAndBreakPercentage: scheduledWorkSeconds ? 100 - recordedActivityPercentage : 0,
-    overtimeSeconds: Math.max(0, recordedActivitySeconds - scheduledWorkSeconds)
+    overtimeSeconds: Math.max(0, recordedActivitySeconds - scheduledWorkSeconds),
+    exceptionDayCount: workScheduleSummary.value.exceptionDayCount
   }
 })
 const completedActivities = computed(() => reportActivities.value.filter((activity) => activity.status === 'done'))
@@ -192,7 +209,7 @@ async function downloadExcel() {
     worksheet.getCell('B3').font = { color: { argb: blue } }
 
     worksheet.mergeCells('A4:M4')
-    worksheet.getCell('A4').value = 'Persentase mengikuti jadwal kerja di profil. Waktu Pendukung & Jeda adalah estimasi opsional; istirahat terjadwal tidak termasuk jam kerja efektif.'
+    worksheet.getCell('A4').value = 'Persentase mengikuti jadwal kerja yang berlaku pada tiap tanggal. Cuti, libur, dan jam khusus menyesuaikan target. Waktu Pendukung & Jeda adalah estimasi opsional; istirahat terjadwal tidak termasuk jam kerja efektif.'
     worksheet.getCell('A4').font = { size: 9, italic: true, color: { argb: blue } }
 
     const summaryCards = [
@@ -379,9 +396,11 @@ async function copyStandup() {
       <CardHeader class="pb-3">
         <CardTitle class="text-base text-[#223A5E]">Pembagian waktu kerja</CardTitle>
         <CardDescription class="mt-1">
-          Jadwal: {{ formatShortDuration(profile.scheduled_work_minutes * 60) }} kerja efektif
-          + {{ formatShortDuration(profile.scheduled_break_minutes * 60) }} istirahat per hari
+          Jadwal mengikuti periode yang berlaku pada tiap tanggal
           · {{ timeSummary.scheduledWorkdayCount }} {{ schedulePeriodDescription }}
+          <template v-if="timeSummary.exceptionDayCount">
+            · {{ timeSummary.exceptionDayCount }} hari cuti/libur/khusus
+          </template>
         </CardDescription>
       </CardHeader>
       <CardContent>

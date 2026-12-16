@@ -3,6 +3,7 @@ import { Bell, CalendarDays, Clock3, Sparkles } from '@lucide/vue'
 import ActivityCard from '~/components/activity/ActivityCard.vue'
 import HeroTimerCard from '~/components/timer/HeroTimerCard.vue'
 import QuickPresetGrid from '~/components/timer/QuickPresetGrid.vue'
+import { useActivityReminder } from '~/composables/useActivityReminder'
 import { useAppNotification } from '~/composables/useAppNotification'
 import type { ActivityCategory, ActivityPreset } from '~/types/database'
 import { activityCategories, formatDate, formatShortDuration } from '~/utils/activity'
@@ -32,7 +33,51 @@ const dialogOpen = ref(false)
 const reminderDialogOpen = ref(false)
 const pendingAction = ref(false)
 const formError = ref('')
+const notificationPermissionBusy = ref(false)
 const { showNotification } = useAppNotification()
+const {
+  permission: notificationPermission,
+  playReminderSound,
+  promptPermissionOnce,
+  refreshPermission,
+  requestPermission
+} = useActivityReminder()
+
+const notificationStatusText = computed(() => {
+  if (notificationPermission.value === 'granted') {
+    return 'Aktif. Bunyi bell dan notifikasi browser muncul saat aktivitas berjalan lebih dari 2 jam.'
+  }
+  if (notificationPermission.value === 'denied') {
+    return 'Diblokir browser. Izinkan notifikasi untuk situs ini lewat pengaturan browser. Pengingat di dalam aplikasi tetap berjalan selama halaman terbuka.'
+  }
+  if (notificationPermission.value === 'unsupported') {
+    return 'Browser ini belum mendukung notifikasi sistem. Pengingat suara dan dialog di aplikasi tetap berjalan selama halaman terbuka.'
+  }
+  return 'Belum aktif. Izinkan notifikasi agar pengingat tetap muncul saat halaman berada di latar belakang.'
+})
+
+onMounted(() => {
+  refreshPermission()
+})
+
+async function enableBrowserNotifications() {
+  if (notificationPermissionBusy.value) return
+  notificationPermissionBusy.value = true
+  const result = await requestPermission()
+  notificationPermissionBusy.value = false
+
+  if (result === 'granted') {
+    showNotification('Notifikasi browser aktif. Kamu akan diingatkan saat aktivitas berjalan lebih dari 2 jam.', 'success')
+  } else if (result === 'denied') {
+    showNotification('Izin notifikasi diblokir browser. Buka pengaturan situs untuk mengizinkannya.', 'info')
+  } else if (result === 'unsupported') {
+    showNotification('Browser ini belum mendukung notifikasi sistem. Pengingat suara di aplikasi tetap bisa dipakai.', 'info')
+  }
+}
+
+function testReminderSound() {
+  playReminderSound()
+}
 
 watch(formError, (message) => {
   if (message) showNotification(message, 'error')
@@ -79,6 +124,7 @@ function openNewActivity() {
 }
 
 async function startFromPreset(preset: ActivityPreset) {
+  promptPermissionOnce()
   await startActivity({
     title: preset.title,
     category: preset.category,
@@ -101,6 +147,7 @@ async function startCustomActivity() {
     return
   }
 
+  promptPermissionOnce()
   pendingAction.value = true
   const success = await startActivity({
     title: form.title.trim(),
@@ -156,6 +203,26 @@ async function completeCurrent() {
       </Button>
     </header>
 
+    <div
+      v-if="notificationPermission === 'default'"
+      class="flex flex-col gap-3 rounded-2xl border border-[#D0E1F2] bg-[#F3F8FD] p-4 text-sm text-[#355982] sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div class="flex items-start gap-2.5">
+        <Bell class="mt-0.5 size-4 shrink-0 text-[#6E9ECC]" />
+        <p class="leading-relaxed">
+          Aktifkan notifikasi browser supaya ada bunyi pengingat saat aktivitas berjalan lebih dari 2 jam.
+        </p>
+      </div>
+      <Button
+        size="sm"
+        class="shrink-0 rounded-full bg-[#223A5E] hover:bg-[#355982]"
+        :disabled="notificationPermissionBusy"
+        @click="enableBrowserNotifications"
+      >
+        {{ notificationPermissionBusy ? 'Meminta izin…' : 'Aktifkan notifikasi' }}
+      </Button>
+    </div>
+
     <Dialog v-model:open="reminderDialogOpen">
       <DialogContent class="rounded-3xl sm:max-w-md">
         <DialogHeader>
@@ -170,6 +237,31 @@ async function completeCurrent() {
             Belum ada aktivitas yang perlu diingatkan.
           </DialogDescription>
         </DialogHeader>
+        <div class="rounded-2xl bg-[#F3F8FD] p-3 text-xs leading-relaxed text-[#4D79A8]">
+          <p class="font-semibold text-[#223A5E]">Pengingat aktivitas panjang</p>
+          <p class="mt-1">{{ notificationStatusText }}</p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <Button
+              v-if="notificationPermission === 'default'"
+              type="button"
+              size="sm"
+              class="rounded-full bg-[#223A5E] hover:bg-[#355982]"
+              :disabled="notificationPermissionBusy"
+              @click="enableBrowserNotifications"
+            >
+              {{ notificationPermissionBusy ? 'Meminta izin…' : 'Aktifkan notifikasi' }}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              class="rounded-full border-[#D0E1F2] bg-white text-[#355982]"
+              @click="testReminderSound"
+            >
+              Tes suara
+            </Button>
+          </div>
+        </div>
         <DialogFooter>
           <Button
             v-if="hasLongRunningActivity"

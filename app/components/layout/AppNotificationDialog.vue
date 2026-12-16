@@ -13,23 +13,30 @@ const open = computed({
 watch(activityError, (message) => {
   if (message) showNotification(message, 'error')
 }, { flush: 'sync' })
+
+const title = computed(() => {
+  if (notification.value?.type === 'success') return 'Berhasil'
+  if (notification.value?.type === 'info') return 'Informasi'
+  return 'Terjadi kesalahan'
+})
+const isError = computed(() => notification.value?.type === 'error')
 </script>
 
 <template>
   <Dialog v-model:open="open">
     <DialogContent class="rounded-3xl sm:max-w-md">
       <DialogHeader>
-        <DialogTitle :class="notification?.type === 'success' ? 'text-[#223A5E]' : 'text-red-700'">
-          {{ notification?.type === 'success' ? 'Berhasil' : 'Terjadi kesalahan' }}
+        <DialogTitle :class="isError ? 'text-red-700' : 'text-[#223A5E]'">
+          {{ title }}
         </DialogTitle>
         <DialogDescription>{{ notification?.message }}</DialogDescription>
       </DialogHeader>
       <DialogFooter>
         <Button
           class="rounded-full"
-          :class="notification?.type === 'success'
-            ? 'bg-[#223A5E] hover:bg-[#355982]'
-            : 'bg-red-700 hover:bg-red-800'"
+          :class="isError
+            ? 'bg-red-700 hover:bg-red-800'
+            : 'bg-[#223A5E] hover:bg-[#355982]'"
           @click="dismissNotification"
         >
           Tutup

@@ -99,6 +99,10 @@ async function confirmDelete() {
 function chooseCategory(category: ActivityCategory | 'Semua') {
   selectedCategory.value = category
 }
+
+function notifyResumeOnDashboard() {
+  showNotification('Melanjutkan aktivitas yang tertunda hanya bisa dilakukan di halaman Dashboard.', 'info')
+}
 </script>
 
 <template>
@@ -195,6 +199,7 @@ function chooseCategory(category: ActivityCategory | 'Semua') {
         :elapsed-seconds="getElapsedSeconds(activity)"
         :editable="true"
         :deletable="true"
+        @resume="notifyResumeOnDashboard"
         @updated="onManualSaved"
         @delete="requestDelete"
       />

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { ActivityCategory, ActivitySession, ActivityWithSessions, Database } from '~/types/database'
 import { activityCategories } from '~/utils/activity'
-import { useAppNotification } from '~/composables/useAppNotification'
 
 const props = defineProps<{
   mode: 'manual' | 'edit'
@@ -30,11 +29,6 @@ const form = reactive({
 })
 const pending = ref(false)
 const errorMessage = ref('')
-const { showNotification } = useAppNotification()
-
-watch(errorMessage, (message) => {
-  if (message) showNotification(message, 'error')
-}, { flush: 'sync' })
 
 watch(open, (isOpen) => {
   if (!isOpen) return
@@ -185,6 +179,15 @@ async function submit() {
             <Input id="session-end" v-model="form.ended_at" type="datetime-local" required />
           </div>
         </div>
+
+        <p
+          v-if="errorMessage"
+          role="alert"
+          aria-live="polite"
+          class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          {{ errorMessage }}
+        </p>
 
         <DialogFooter>
           <Button type="button" variant="outline" class="rounded-full" @click="open = false">Batal</Button>
